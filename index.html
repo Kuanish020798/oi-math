@@ -82,6 +82,7 @@ td.lo{background:var(--nob)}td.mid{background:var(--warn)}td.hi{background:var(-
 .pn{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}.pn button{width:38px;height:38px;padding:0;margin:0;background:var(--c);color:var(--t);border:1px solid var(--b);font-size:14px}.pn button.ok{background:var(--okb);border-color:var(--ok);color:var(--ok)}.pn button.no{background:var(--nob);border-color:var(--no);color:var(--no)}.pn button.on{outline:3px solid var(--p);outline-offset:1px}.pnav{display:flex;justify-content:space-between;border-top:1px solid var(--b);padding-top:10px}
 .ck button{margin:0;padding:14px 0;font-size:20px;background:var(--bg);color:var(--t);border-color:var(--b)}
 .ck button.op{background:var(--pl);color:var(--p)}.ck button.eq{background:var(--p);color:#fff}.ck button.cl{color:var(--no)}
+.lvb{border:1px solid var(--b);border-radius:10px;padding:8px 10px;margin:8px 0}.lvb .row{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0}.lvb .row span:last-child{text-align:right;font-weight:600}.lvb .lo{color:#b42318}.lvb .mid{color:#9a6700}.lvb .hi{color:#1a7f37}.lvb .na{color:#888}
 .cnt{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 6px}.cnt span{background:var(--pl);color:var(--p);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:700}
 .crumb{font-size:14px;color:var(--m);margin:2px 0 10px;line-height:1.7}.crumb a{color:var(--p);text-decoration:none;font-weight:700}
 .sec{border-left:5px solid var(--gl)}.sec.open{border-left-color:var(--p)}
@@ -1633,21 +1634,56 @@ const PR = { view: 'pick', sec: 'trig', topic: 1, level: 'auto', lvl: 'A', cs: 0
    әр есеп бір рет, алдыңғы/келесі есепке өтуге және нөмір арқылы секіруге болады. */
 const shuf = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const levelList = (t, L) => (OI.bank[t] || []).filter(p => p.level === L);
-function saveSt() { if (PR.cur) PR.st[PR.cur.id] = { sel: PR.sel, done: PR.done, res: PR.res, hint: PR.hint, ok: PR.ok }; }
+/* Вариант күйі құрылғыда сақталады: оқушы шығып кетсе де, шығарған есептері нәтижесімен, шығармағандары бос күйінде қалады. */
+const pvKey = (t, L) => 'oi_pv_' + (S.me ? S.me.id : '') + '_' + t + '_' + L;
+const lvlKey = t => 'oi_lv_' + (S.me ? S.me.id : '') + '_' + t;
+function persistPV() {
+  if (!PR.key || !PR.list) return;
+  const st = {}; Object.entries(PR.st).forEach(([id, v]) => { st[id] = { sel: v.sel, done: v.done, ok: v.ok, chosen: v.chosen, tag: v.tag, note: v.note, hint: v.hint }; });
+  LS.set(PR.key, { list: PR.list, i: PR.i, st });
+  if (PR.level === 'auto') LS.set(lvlKey(PR.topic), { lvl: PR.lvl, cs: PR.cs, ws: PR.ws });
+}
+function saveSt() { if (PR.cur) PR.st[PR.cur.id] = Object.assign(PR.st[PR.cur.id] || {}, { sel: PR.sel, done: PR.done, res: PR.res, hint: PR.hint, ok: PR.ok }); persistPV(); }
+function resHtml(p, ok, msg, note) {
+  return `<div class="${ok ? 'good' : 'bad'}"><b>${ok ? `Дұрыс! +${PTS[p.level]} ұпай` : 'Қате.'}</b>${ok ? '' : `<br>Дұрыс жауап: <b>${esc(p.truth)}</b>`}${msg ? `<br><span class="why">Қатеңнің себебі: ${esc(msg)}</span>` : ''}${note ? `<br><i>${esc(note)}</i>` : ''}</div>
+  <details open><summary>Толық шешу жолы</summary>${stepsHtml(p)}</details>`;
+}
+function restoreSt(p, v) {
+  const sel = v.sel !== undefined && v.sel !== null ? v.sel : p.options.indexOf(v.chosen);
+  const msg = v.ok ? '' : (OI.TAGS[v.tag] || '');
+  return { sel, done: true, ok: !!v.ok, chosen: v.chosen, tag: v.tag, note: v.note || '', hint: v.hint || 0, res: resHtml(p, !!v.ok, msg, v.note || '') };
+}
 function goTo(i) {
   PR.i = i; PR.cur = OI.byId[PR.list[i]];
   const st = PR.st[PR.cur.id] || {};
   PR.sel = st.sel === undefined ? -1 : st.sel; PR.done = !!st.done; PR.res = st.res || ''; PR.hint = st.hint || 0; PR.ok = !!st.ok;
 }
-function newVariant() {
+function newVariant(fresh) {
+  if (PR.level === 'auto' && !fresh) { const lv = LS.get(lvlKey(PR.topic), null); if (lv && 'ABC'.includes(lv.lvl)) { PR.lvl = lv.lvl; PR.cs = lv.cs || 0; PR.ws = lv.ws || 0; } }
   const L = PR.level === 'auto' ? PR.lvl : PR.level;
   const all = levelList(PR.topic, L);
-  PR.st = {}; PR.L = L;
+  PR.st = {}; PR.L = L; PR.key = pvKey(PR.topic, L);
   if (!all.length) { PR.cur = null; PR.list = []; return; }
-  const sv = solved();
-  PR.list = [...shuf(all.filter(p => !sv.has(p.id)).map(p => p.id)), ...shuf(all.filter(p => sv.has(p.id)).map(p => p.id))];
-  if (PR.list.length > 1 && PR.list[0] === PR.last) PR.list.push(PR.list.shift());
-  goTo(0);
+  const ids = new Set(all.map(p => p.id));
+  const saved = fresh ? null : LS.get(PR.key, null);
+  if (saved && Array.isArray(saved.list) && saved.list.some(id => ids.has(id))) {
+    /* Сақталған вариантты сол қалпында жалғастыру (банкке жаңа есеп қосылса — соңына қосылады) */
+    PR.list = saved.list.filter(id => ids.has(id)).concat(all.filter(p => !saved.list.includes(p.id)).map(p => p.id));
+    Object.entries(saved.st || {}).forEach(([id, v]) => { const p = OI.byId[id]; if (p && ids.has(id)) PR.st[id] = v.done ? restoreSt(p, v) : { sel: v.sel === undefined ? -1 : v.sel, hint: v.hint || 0 }; });
+  } else if (!fresh) {
+    /* Бұл құрылғыда сақталған вариант жоқ — бұрынғы жауаптардан қалпына келтіреміз */
+    PR.list = all.map(p => p.id);
+    const last = {}; S.att.forEach(a => { if (ids.has(a.qid)) last[a.qid] = a; });
+    Object.values(last).forEach(a => { const p = OI.byId[a.qid]; PR.st[a.qid] = restoreSt(p, { ok: a.correct, chosen: a.chosen, tag: a.tag }); });
+  } else {
+    const sv = solved();
+    PR.list = [...shuf(all.filter(p => !sv.has(p.id)).map(p => p.id)), ...shuf(all.filter(p => sv.has(p.id)).map(p => p.id))];
+    if (PR.list.length > 1 && PR.list[0] === PR.last) PR.list.push(PR.list.shift());
+  }
+  /* Тоқтаған жерден: бірінші шығарылмаған есеп */
+  let i = PR.list.findIndex(id => !(PR.st[id] && PR.st[id].done));
+  if (i < 0) i = saved && saved.i < PR.list.length ? saved.i : 0;
+  goTo(i); persistPV();
 }
 function practicePicker() {
   const sv = solved();
@@ -1697,9 +1733,9 @@ function renderProb() {
   $('#pv').onclick = () => { if (PR.i > 0) go(PR.i - 1); };
   $('#nx').onclick = () => {
     saveSt();
-    if (PR.level === 'auto' && PR.lvl !== PR.L) { toast('Жаңа деңгей: ' + PR.lvl + '. Жаңа вариант басталды.'); PR.last = p.id; newVariant(); VIEWS.practice(); return; }
+    if (PR.level === 'auto' && PR.lvl !== PR.L) { toast('Жаңа деңгей: ' + PR.lvl + '.'); PR.last = p.id; persistPV(); newVariant(); VIEWS.practice(); return; }
     if (PR.i < n - 1) go(PR.i + 1);
-    else { const left = PR.list.filter(id => !(PR.st[id] && PR.st[id].done)).length; if (left && !confirm('Шешілмеген есеп: ' + left + '. Жаңа вариантқа өтесіз бе?')) return; PR.last = p.id; newVariant(); VIEWS.practice(); }
+    else { const left = PR.list.filter(id => !(PR.st[id] && PR.st[id].done)).length; if (!confirm(left ? 'Шешілмеген есеп: ' + left + '. Жаңа вариант бастасаңыз, бұл варианттың белгілері тазаланады (ұпайлар сақталады). Бастайсыз ба?' : 'Барлық есеп шығарылды! Жаңа вариант (есептер араласып, қайтадан) бастайсыз ба?')) return; PR.last = p.id; newVariant(true); VIEWS.practice(); }
   };
   if (PR.done && PR.res) $('#res').innerHTML = PR.res;
 }
@@ -1726,8 +1762,8 @@ const check = guard(async function () {
     else { PR.ws++; PR.cs = 0; if (PR.ws >= 2 && PR.lvl !== 'A') { PR.lvl = PR.lvl === 'C' ? 'B' : 'A'; PR.ws = 0; note = `Тапсырма жеңілдетілді: деңгей ${PR.lvl}. Бұл қалыпты, қадамдарды қара.`; } }
   }
   PR.ok = ok;
-  PR.res = `<div class="${ok ? 'good' : 'bad'}"><b>${ok ? `Дұрыс! +${PTS[p.level]} ұпай` : 'Қате.'}</b>${ok ? '' : `<br>Дұрыс жауап: <b>${esc(p.truth)}</b>`}${msg ? `<br><span class="why">Қатеңнің себебі: ${esc(msg)}</span>` : ''}${note ? `<br><i>${esc(note)}</i>` : ''}</div>
-  <details open><summary>Толық шешу жолы</summary>${stepsHtml(p)}</details>`;
+  PR.res = resHtml(p, ok, msg, note);
+  PR.st[p.id] = Object.assign(PR.st[p.id] || {}, { chosen, tag: ok ? null : (tag || 'other'), note });
   saveSt(); renderProb();
   const pe = $('.who b'); if (pe) pe.textContent = points();
 });
@@ -1778,7 +1814,7 @@ VIEWS.mistakes = function () {
   const bad = Object.values(last).filter(a => !a.correct && OI.byId[a.qid]).sort((a, b) => b.created_at.localeCompare(a.created_at));
   main().innerHTML = `<div class="card"><h2>Қателермен жұмыс</h2><p class="m">Мұнда әлі дұрыс шығара алмаған есептерің. Қайта шығарсаң, тізімнен жоғалады.</p></div>` +
     (bad.length ? bad.map(a => { const p = OI.byId[a.qid]; return `<div class="card"><div class="meta">${esc(topicName(p.topic))} · деңгей ${p.level}</div>${mathHtml(p)}<p>Сенің жауабың: <b>${esc(a.chosen)}</b><br>Дұрыс жауап: <b>${esc(p.truth)}</b>${a.tag ? `<br><span class="why">${esc(OI.TAGS[a.tag] || '')}</span>` : ''}</p><details><summary>Шешу жолы</summary>${stepsHtml(p)}</details><button data-q="${p.id}">Қайта шығару</button></div>`; }).join('') : '<div class="card"><p>Қате жоқ. Керемет! Практикада жаңа есептер шығарып көр.</p></div>');
-  $$('[data-q]').forEach(b => b.onclick = () => { const p = OI.byId[b.dataset.q]; PR.topic = p.topic; PR.level = p.level; PR.L = p.level; PR.list = [p.id]; PR.st = {}; goTo(0); PR.assign = null; PR.view = 'solve'; location.hash = '#/practice'; });
+  $$('[data-q]').forEach(b => b.onclick = () => { const p = OI.byId[b.dataset.q]; PR.topic = p.topic; PR.level = p.level; PR.L = p.level; PR.list = [p.id]; PR.st = {}; PR.key = null; goTo(0); PR.assign = null; PR.view = 'solve'; location.hash = '#/practice'; });
 };
 
 /* ================= Статистика ================= */
@@ -1829,6 +1865,15 @@ function parentMsg(s, i) {
     (i.weak.length ? `• Қайталау керек: ${i.weak.join(', ')}\n` : '') +
     `• Жалпы баға: ${i.grade}\n• Ұсыныс: ${i.todo}`;
 }
+/* Деңгей бойынша нәтиже: банктегі есеп саны, шығарғаны, дұрысы */
+function lvlStat(a, t, L) {
+  const ids = new Set(levelList(t, L).map(p => p.id));
+  const mine = a.filter(x => ids.has(x.qid)), tried = new Set(mine.map(x => x.qid)), ok = new Set(mine.filter(x => x.correct).map(x => x.qid));
+  return { N: ids.size, t: tried.size, c: ok.size, w: tried.size - ok.size };
+}
+const lvlText = s => !s.N ? '—' : !s.t ? `${s.N} есеп: әлі бастамаған` : `${s.N} есептен: ${s.c} дұрыс, ${s.w} қате` + (s.N - s.t ? `, ${s.N - s.t} шығарылмаған` : '');
+const lvlName = { A: 'A деңгейі (жеңіл)', B: 'B деңгейі (орташа)', C: 'C деңгейі (күрделі)' };
+const triedTopics = (a, cols) => cols.filter(t => a.some(x => (OI.byId[x.qid] || {}).topic === t.id));
 const act0 = g => (TS.codes || []).some(c => c.grp === g && c.active);
 function teacherRender() {
   const { all: allS, att, tests, asg } = TS.data;
@@ -1845,9 +1890,9 @@ function teacherRender() {
   if (TS.tab === 'group') {
     const all = statsOf(att.filter(x => students.some(s => s.id === x.user_id)));
     body = `<div class="card"><div class="kpis"><div><b>${students.length}</b><span>оқушы</span></div><div><b>${all.n}</b><span>тапсырма</span></div><div><b>${all.pct}%</b><span>топтың дұрыс жауабы</span></div></div>
-    <div class="tw"><table class="ft"><tr><th>Аты-жөні</th><th>Сынып</th><th>Тапсырма</th><th>Дұрыс</th><th>Қате</th><th>%</th>${cols.map(t => `<th title="${esc(t.name)}">Т${t.id}</th>`).join('')}<th>Соңғы тест</th><th>Қиналатын тақырып</th></tr>
-    ${rows.map(r => `<tr><td>${esc(r.s.full_name)}</td><td>${esc(r.s.class || '')}</td><td>${r.st.n}</td><td>${r.st.c}</td><td>${r.st.w}</td><td>${r.st.n ? r.st.pct + '%' : '–'}</td>${cols.map(t => { const x = r.st.topics[t.id]; return `<td class="${pctCls(x.n, x.c)}">${x.n ? Math.round(100 * x.c / x.n) + '%' : '–'}</td>`; }).join('')}<td>${r.lt ? r.lt.score + '/' + r.lt.total : '–'}</td><td>${r.weak.length ? r.weak.map(i => 'Т' + i).join(', ') : '–'}</td></tr>`).join('') || '<tr><td colspan="${9 + cols.length}">Оқушы жоқ</td></tr>'}</table></div>
-    <p class="m">Тақырыптар: ${cols.map(t => `Т${t.id} ${esc(t.name)}`).join('; ')}. Қызыл — 50%-дан төмен, сары — 75%-ға дейін, жасыл — жақсы.</p>
+    <div class="tw"><table class="ft"><tr><th>Аты-жөні</th><th>Сынып</th><th>Тапсырма</th><th>Дұрыс</th><th>Қате</th><th>%</th><th>Соңғы тест</th><th>Қиналатын тақырып</th></tr>
+    ${rows.map(r => `<tr><td><a href="#/teacher" class="lnk" data-op="${r.s.id}">${esc(r.s.full_name)}</a></td><td>${esc(r.s.class || '')}</td><td>${r.st.n}</td><td>${r.st.c}</td><td>${r.st.w}</td><td class="${pctCls(r.st.n, r.st.c)}">${r.st.n ? r.st.pct + '%' : '–'}</td><td>${r.lt ? r.lt.score + '/' + r.lt.total : '–'}</td><td>${r.weak.length ? r.weak.map(i => esc(topicName(i))).join(', ') : '–'}</td></tr>`).join('') || '<tr><td colspan="9">Оқушы жоқ</td></tr>'}</table></div>
+    <p class="m">Оқушының аты-жөнін бассаңыз — әр тақырып пен A, B, C деңгейі бойынша толық нәтижесі ашылады. Қызыл — 50%-дан төмен, сары — 75%-ға дейін, жасыл — жақсы.</p>
     <div class="actions"><button id="xp">Ата-анаға арналған Excel</button><button class="g" id="xl">Толық есеп (мұғалімге)</button><button class="g" id="rf">Жаңарту</button></div></div>`;
   }
   if (TS.tab === 'student') {
@@ -1859,7 +1904,9 @@ function teacherRender() {
       const last = {}; a.forEach(x => last[x.qid] = x);
       const bad = Object.values(last).filter(x => !x.correct && OI.byId[x.qid]).slice(-15).reverse();
       body += `<div class="card"><h2>${esc(r.s.full_name)}</h2><label>Тобы<select id="gs">${grpOpts(r.s.class)}</select></label><div class="actions"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(parentMsg(r.s, parentInfo(r.s, att, tests)))}">Ата-анаға WhatsApp</a><button class="g sm" id="ds">Оқушыны өшіру</button></div><div class="kpis"><div><b>${r.st.n}</b><span>тапсырма</span></div><div><b>${r.st.c}</b><span>дұрыс</span></div><div><b>${r.st.w}</b><span>қате</span></div><div><b>${r.st.n ? r.st.pct + '%' : '–'}</b><span>пайыз</span></div></div>
-      ${cols.map(t => { const x = r.st.topics[t.id], p = x.n ? Math.round(100 * x.c / x.n) : 0; return `<div class="bar2"><div class="lbl">${esc(t.name)} <span class="m">${x.n ? `${x.c}/${x.n}` : 'әлі жоқ'}</span></div><div class="trk"><div class="fill ${pctCls(x.n, x.c)}" style="width:${p}%"></div></div><b>${x.n ? p + '%' : '–'}</b></div>`; }).join('')}</div>
+      ${(() => { const tt = triedTopics(a, cols), rest = cols.filter(t => !tt.includes(t));
+        return (tt.length ? tt.map(t => `<div class="lvb"><b>${esc(t.name)}</b>${['A', 'B', 'C'].map(L => { const q = lvlStat(a, t.id, L); return q.N ? `<div class="row"><span>${lvlName[L]}</span><span class="${q.t ? pctCls(q.t, q.c) : 'na'}">${esc(lvlText(q))}</span></div>` : ''; }).join('')}</div>`).join('') : '<p class="m">Әзір бірде-бір есеп шығармаған.</p>')
+          + (rest.length && tt.length ? `<p class="m">Әлі бастамаған тақырыптар: ${rest.map(t => esc(t.name)).join(', ')}.</p>` : ''); })()}</div>
       <div class="card"><h2>Қате түрлері</h2>${Object.keys(tags).length ? Object.entries(tags).sort((x, y) => y[1] - x[1]).map(([k, v]) => `<div class="row"><span>${esc(TAGL[k] || k)}</span><b>${v}</b></div>`).join('') : '<p class="m">Қате жоқ.</p>'}</div>
       <div class="card"><h2>Шешілмеген қателер (соңғы 15)</h2>${bad.length ? bad.map(x => { const p = OI.byId[x.qid]; return `<div class="row col"><div class="meta">${esc(topicName(p.topic))} · ${p.level}</div>${mathHtml(p)}<span>Жауабы: <b>${esc(x.chosen)}</b> · Дұрысы: <b>${esc(p.truth)}</b></span><span class="why">${esc(OI.TAGS[x.tag] || '')}</span></div>`; }).join('') : '<p class="m">Жоқ.</p>'}</div>`;
     }
@@ -1883,6 +1930,7 @@ function teacherRender() {
   const grpBar = `<div class="tabs t2 gb">${['', ...CFG.GROUPS].map(g => `<button class="${TS.grp === g ? 'on' : ''}" data-g="${esc(g)}">${g ? esc(g) + ' (' + allS.filter(s => s.class === g).length + ')' : 'Барлығы (' + allS.length + ')'}</button>`).join('')}</div>`;
   main().innerHTML = grpBar + `<div class="tabs t2">${tabs.map(([k, t]) => `<button class="${TS.tab === k ? 'on' : ''}" data-t="${k}">${t}</button>`).join('')}</div>${body}`;
   $$('.t2 button[data-t]').forEach(b => b.onclick = () => { TS.tab = b.dataset.t; teacherRender(); });
+  $$('[data-op]').forEach(b => b.onclick = e => { e.preventDefault(); TS.tab = 'student'; TS.sel = b.dataset.op; teacherRender(); scrollTo(0, 0); });
   $$('.gb button').forEach(b => b.onclick = () => { TS.grp = b.dataset.g; teacherRender(); });
   if ($('#xp')) $('#xp').onclick = () => {
     const d = new Date().toLocaleDateString('kk-KZ');
@@ -1893,8 +1941,17 @@ function teacherRender() {
     dl('ata-anaga-' + (TS.grp || 'barlyq') + '.csv', lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n'));
   };
   if ($('#xl')) $('#xl').onclick = () => {
-    const head = ['Аты-жөні', 'Сынып', 'Тапсырма', 'Дұрыс', 'Қате', 'Пайыз', ...cols.map(t => 'Т' + t.id + ' ' + t.name), 'Соңғы тест', 'Қиналатын тақырыптар'];
-    const lines = [head, ...rows.map(r => [r.s.full_name, r.s.class || '', r.st.n, r.st.c, r.st.w, r.st.n ? r.st.pct + '%' : '', ...cols.map(t => { const x = r.st.topics[t.id]; return x.n ? Math.round(100 * x.c / x.n) + '%' : ''; }), r.lt ? r.lt.score + '/' + r.lt.total : '', r.weak.map(i => 'Т' + i).join(' ')])];
+    const head = ['Оқушы', 'Тобы', 'Бөлім', 'Тақырып', 'A деңгейі (жеңіл)', 'B деңгейі (орташа)', 'C деңгейі (күрделі)', 'Тақырып бойынша дұрыс'];
+    const lines = [['KUANMATH — толық нәтиже' + (TS.grp ? ' (' + TS.grp + ')' : '')], ['Күні: ' + new Date().toLocaleDateString('kk-KZ')], [], head];
+    rows.forEach(r => {
+      const a = att.filter(x => x.user_id === r.s.id), tt = triedTopics(a, cols);
+      if (!tt.length) lines.push([r.s.full_name, r.s.class || '', '', 'Әзір есеп шығармаған', '', '', '', '']);
+      tt.forEach((t, k) => { const x = r.st.topics[t.id], sec = OI.sectionOf(t.id);
+        lines.push([k ? '' : r.s.full_name, k ? '' : (r.s.class || ''), sec ? sec.name : '', t.name, ...['A', 'B', 'C'].map(L => lvlText(lvlStat(a, t.id, L))), x.n ? Math.round(100 * x.c / x.n) + '%' : '—']); });
+      lines.push(['', '', '', 'Барлығы: ' + r.st.n + ' жауап, ' + (r.st.n ? r.st.pct + '% дұрыс' : '—') + (r.lt ? '; соңғы ҰБТ тест ' + r.lt.score + '/' + r.lt.total : ''), '', '', '', '']);
+      lines.push([]);
+    });
+    lines.push(['Түсіндірме: «25 есептен: 24 дұрыс, 1 қате» — сол деңгейде 25 есеп бар, оқушы 24-ін дұрыс, 1-ін қате шығарған. «Шығарылмаған» — әлі ашпаған есептері.']);
     dl('kuanmath-results' + (TS.grp ? '-' + TS.grp : '') + '.csv', lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n'));
   };
   if ($('#gs')) $('#gs').onchange = guard(async e => { if (!e.target.value) return; await DB.setGroup(TS.sel, e.target.value); TS.data.all = (await DB.profiles()).filter(p => p.role !== 'teacher'); toast('Топ өзгертілді.'); teacherRender(); });
