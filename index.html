@@ -2360,6 +2360,17 @@ async function temaFlush() {
   if (!p || DB.mode !== 'supabase') return true;
   try { await temaSend(p); LS.set(temaKey() + '_pending', null); return true; } catch (e) { return false; }
 }
+/* Растау терезесі бет ішінде: кейбір қолданбалардың ішкі браузерінде (WhatsApp, Telegram, Instagram) confirm() шықпайды не бірден «жоқ» қайтарады */
+function temaAsk(msg, okText, cb) {
+  const old = $('#temaAsk'); if (old) old.remove();
+  const w = document.createElement('div'); w.id = 'temaAsk';
+  w.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px';
+  w.innerHTML = `<div class="card" style="max-width:380px;width:100%;margin:0"><p style="font-size:17px"></p><div class="tnav"><button class="g" data-x="0">Жоқ</button><button class="pri" data-x="1"></button></div></div>`;
+  w.querySelector('p').textContent = msg; w.querySelector('[data-x="1"]').textContent = okText;
+  document.body.appendChild(w);
+  w.querySelector('[data-x="0"]').onclick = () => w.remove();
+  w.querySelector('[data-x="1"]').onclick = () => { w.remove(); try { cb(); } catch (e) { toast('Қате: ' + (e.message || e), true); } };
+}
 function temaFinish() {
   clearInterval(timer); timer = null;
   const sec = Math.min(TEMA.minutes * 60, Math.round((Date.now() - TM.t0) / 1000));
@@ -2420,7 +2431,7 @@ function temaRender() {
   $$('[data-go]').forEach(b => b.onclick = () => { TM.cur = +b.dataset.go; save(); temaRender(); scrollTo(0, 0); });
   $('#tp').onclick = () => { TM.cur = Math.max(0, i - 1); save(); temaRender(); };
   $('#tn').onclick = () => { TM.cur = Math.min(n - 1, i + 1); save(); temaRender(); };
-  $('#tf').onclick = () => { const u = TM.ans.filter(v => v < 0).length; if (confirm((u ? 'Жауап берілмеген сұрақ: ' + u + '. ' : '') + 'Тестті аяқтайсыз ба? Қайта тапсыруға болмайды.')) temaFinish(); };
+  $('#tf').onclick = () => { const u = TM.ans.filter(v => v < 0).length; temaAsk((u ? 'Жауап берілмеген сұрақ: ' + u + '. ' : '') + 'Тестті аяқтайсыз ба? Қайта тапсыруға болмайды.', 'Иә, аяқтаймын', temaFinish); };
   clearInterval(timer);
   timer = setInterval(() => { if (!TM) return clearInterval(timer); const l = TEMA.minutes * 60 - Math.floor((Date.now() - TM.t0) / 1000); const t = $('#tt'); if (t) t.textContent = mm(Math.max(0, l)); if (l <= 0) { toast('Уақыт бітті — тест аяқталды.'); temaFinish(); } }, 1000);
 }
@@ -2446,7 +2457,7 @@ VIEWS.tema = async function () {
   <p>Уақыты — <b>${TEMA.minutes} минут</b>. Тестті <b>бір рет қана</b> тапсыруға болады. Беттен шығып кетсең, қайта кіргенде сол сұрақтан жалғасады (уақыт тоқтамайды).</p>
   <p>Нәтиже «Тестті аяқтау» батырмасын басқаннан кейін ғана шығады және мұғалімге автоматты жіберіледі.</p>
   <button class="pri" id="ts">Тестті бастау</button></div>`;
-  $('#ts').onclick = () => { if (confirm('Тест басталады, уақыт жүреді. Бастаймыз ба?')) temaStart(false); };
+  $('#ts').onclick = () => temaAsk('Тест басталады, уақыт жүреді. Бастаймыз ба?', 'Бастау', () => temaStart(false));
 };
 async function temaTeacher() {
   main().innerHTML = '<div class="card"><p>Жүктелуде…</p></div>';
