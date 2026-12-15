@@ -2382,8 +2382,26 @@ function temaResult(recs, preview) {
   const meta = recs.find(r => String(r.qid).endsWith('-meta')) || S.temaMeta;
   const sec = meta ? +String(meta.chosen).split('|')[1] : 0;
   main().innerHTML = `<div class="card hero"><h1>${preview ? 'Алдын ала қарау (сақталмайды)' : 'Тест аяқталды'}</h1><div class="big">${score} / ${TEMA.qs.length}</div><p>${Math.round(100 * score / TEMA.qs.length)}%${sec ? ` · уақыты ${Math.floor(sec / 60)} мин ${sec % 60} сек` : ''}</p>${preview ? '' : '<p class="m">Нәтиже мұғалімге жіберілді. Тестті қайта тапсыруға болмайды. Қателерді сабақта бірге талдаймыз.</p>'}</div>
-  <div class="card"><h2>Сұрақтар бойынша</h2><div class="tgrid">${TEMA.qs.map((_, i) => { const r = byQ[temaQid(i)]; return `<button disabled class="${temaOk(i, r) ? 'ok' : 'no'}">${i + 1}</button>`; }).join('')}</div>
-  ${preview ? TEMA.qs.map((q, i) => { const r = byQ[temaQid(i)]; return `<p><b>${i + 1}.</b> ${temaOk(i, r) ? '✓' : '✗'} Сенің жауабың: ${esc(r ? r.chosen : '—')} · дұрысы: <b>${esc(q.o[q.a])}</b></p>`; }).join('') : '<p class="m">Жасыл — дұрыс, қызыл — қате немесе жауап берілмеген.</p>'}</div>`;
+  <div class="card"><h2>Сұрақтар бойынша</h2><div class="tgrid">${TEMA.qs.map((_, i) => { const r = byQ[temaQid(i)]; return `<button data-rv="${i}" class="${temaOk(i, r) ? 'ok' : 'no'}">${i + 1}</button>`; }).join('')}</div>
+  ${preview ? TEMA.qs.map((q, i) => { const r = byQ[temaQid(i)]; return `<p><b>${i + 1}.</b> ${temaOk(i, r) ? '✓' : '✗'} Сенің жауабың: ${esc(r ? r.chosen : '—')} · дұрысы: <b>${esc(q.o[q.a])}</b></p>`; }).join('') : '<p class="m">Жасыл — дұрыс, қызыл — қате немесе жауап берілмеген. Сұрақтың нөмірін бассаң, оны қарай аласың.</p><button class="pri" data-rv="0">Тестті қарап шығу</button>'}</div>`;
+  $$('[data-rv]').forEach(b => b.onclick = () => { temaReview(recs, +b.dataset.rv); scrollTo(0, 0); });
+}
+/* Тапсырып болған оқушыға: тек қарау режимі (жауапты өзгертуге болмайды) */
+function temaReview(recs, i) {
+  temaCss();
+  const byQ = {}; recs.filter(r => !String(r.qid).endsWith('-meta')).forEach(r => byQ[r.qid] = r);
+  const q = TEMA.qs[i], n = TEMA.qs.length, r = byQ[temaQid(i)], ok = temaOk(i, r);
+  const ch = r ? q.o.indexOf(r.chosen) : -1;
+  main().innerHTML = `<div class="bar"><span>Қарау режимі</span><span>${i + 1} / ${n}</span></div>
+  <div class="card"><div class="tgrid">${TEMA.qs.map((_, k) => `<button data-rv="${k}" class="${temaOk(k, byQ[temaQid(k)]) ? 'ok' : 'no'}${k === i ? ' cur' : ''}">${k + 1}</button>`).join('')}</div></div>
+  <div class="card"><div class="meta">${i + 1}-сұрақ${q.c ? ' · контекстік тапсырма' : ''}</div>
+  ${q.c ? `<div class="tctx">${esc(TEMA.ctx)}</div>` : ''}<p>${esc(q.q)}</p>
+  <div class="opts">${q.o.map((o, j) => `<button class="opt${ch === j ? ' on' : ''}" disabled style="opacity:1"><span class="ltr">${'ABCD'[j]}</span><span class="ot">${esc(o)}</span></button>`).join('')}</div>
+  <p>${i === 6 ? '<b>✓ Бұл сұрақ барлығына дұрыс деп есептелді.</b>' : r && r.chosen !== '—' ? `Сенің жауабың: <b>${esc(r.chosen)}</b> — ${ok ? '<b style="color:#2E7D32">дұрыс ✓</b>' : '<b style="color:#C62828">қате ✗</b>'}` : '<b style="color:#C62828">Жауап берілмеген</b>'}</p>
+  <div class="tnav"><button class="g" data-rv="${i - 1}"${i === 0 ? ' disabled' : ''}>← Алдыңғы</button><button class="g" data-rv="${i + 1}"${i === n - 1 ? ' disabled' : ''}>Келесі →</button></div></div>
+  <button class="g" id="rvb">← Нәтижеге қайту</button>`;
+  $$('[data-rv]').forEach(b => b.onclick = () => { temaReview(recs, +b.dataset.rv); });
+  $('#rvb').onclick = () => { temaResult(recs, false); scrollTo(0, 0); };
 }
 function temaRender() {
   temaCss();
