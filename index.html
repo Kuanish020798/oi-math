@@ -2335,9 +2335,8 @@ const TEMA = {
   ]
 };
 const temaQid = i => TEMA.id + '-' + (i + 1);
-/* 7-сұрақтың бастапқы нұсқасында дұрыс жауап (32) жоқ еді: түзетуге дейін тапсырғандарға 7-сұрақ дұрыс деп саналады */
-const TEMA_FIX7 = '2026-12-15T11:30:00Z';
-const temaOk = (i, x) => !!x && (i === 6 && x.created_at && x.created_at < TEMA_FIX7 ? true : x.chosen === TEMA.qs[i].o[TEMA.qs[i].a]);
+/* 7-сұрақтың бастапқы нұсқасында дұрыс жауап (32) жоқ еді: мұғалімнің шешімімен 7-сұрақ БАРЛЫҚ оқушыға автоматты дұрыс саналады */
+const temaOk = (i, x) => !!x && (i === 6 || x.chosen === TEMA.qs[i].o[TEMA.qs[i].a]);
 const temaMine = att => att.filter(a => String(a.qid).startsWith(TEMA.id + '-') && !String(a.qid).endsWith('-meta'));
 const temaKey = () => 'oi_tema_' + TEMA.id + '_' + (S.me && S.me.id);
 const temaCan = () => isT() || (S.me && S.me.class === TEMA.grp);
