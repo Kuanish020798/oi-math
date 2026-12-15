@@ -2318,7 +2318,7 @@ const TEMA = {
     { t: 25, q: 'a⃗(3; −2) және b⃗(−1; 4) векторлары берілген. 2a⃗ − 3b⃗ векторының координаталарын табыңыз.', o: ['(3; 8)', '(9; 8)', '(3; −16)', '(9; −16)'], a: 3, g: ['vk', 'vk', 'vk', null] },
     { t: 26, q: 'a⃗(1; −2; 3) және b⃗(4; 1; −2) векторларының скаляр көбейтіндісін табыңыз.', o: ['4', '−4', '12', '−8'], a: 1, g: ['vsign', null, 'vdot', 'vsign'] },
     { t: 26, q: 'm-нің қандай мәнінде a⃗(m; 2; −1) және b⃗(3; m; 5) векторлары перпендикуляр болады?', o: ['−1', '0', '1', '5'], a: 2, g: ['vsign', 'vdot', null, 'vdot'] },
-    { t: 27, q: 'a⃗(2; −3; 4) және b⃗(m; 6; n) векторлары коллинеар. m·n көбейтіндісін табыңыз.', o: ['16', '−16', '−8', '8'], a: 1, g: ['vsign', null, 'vcol', 'vcol'] },
+    { t: 27, q: 'a⃗(2; −3; 4) және b⃗(m; 6; n) векторлары коллинеар. m·n көбейтіндісін табыңыз.', o: ['−32', '16', '32', '−16'], a: 2, g: ['vsign', 'vcol', null, 'vcol'] },
     { t: 26, q: 'a⃗(1; 0; 1) және b⃗(1; 1; 0) векторларының арасындағы бұрышты табыңыз.', o: ['30°', '45°', '90°', '60°'], a: 3, g: ['vcos', 'vcos', 'vdot', null] },
     { t: 26, q: '|a⃗| = 3, |b⃗| = 4, a⃗ мен b⃗ арасындағы бұрыш 120°. |a⃗ + b⃗| мәнін табыңыз.', o: ['√13', '√37', '7', '1'], a: 0, g: [null, 'vcos', 'vcos', 'vcos'] },
     { t: 26, q: '|a⃗| = 4, |b⃗| = 2, a⃗ мен b⃗ арасындағы бұрыш 60°. (a⃗ − 2b⃗)·(a⃗ + b⃗) өрнегінің мәнін табыңыз.', o: ['12', '4', '−4', '20'], a: 1, g: ['vexp', null, 'vexp', 'vexp'] },
@@ -2335,6 +2335,9 @@ const TEMA = {
   ]
 };
 const temaQid = i => TEMA.id + '-' + (i + 1);
+/* 7-сұрақтың бастапқы нұсқасында дұрыс жауап (32) жоқ еді: түзетуге дейін тапсырғандарға 7-сұрақ дұрыс деп саналады */
+const TEMA_FIX7 = '2026-12-15T11:30:00Z';
+const temaOk = (i, x) => !!x && (i === 6 && x.created_at && x.created_at < TEMA_FIX7 ? true : x.chosen === TEMA.qs[i].o[TEMA.qs[i].a]);
 const temaMine = att => att.filter(a => String(a.qid).startsWith(TEMA.id + '-') && !String(a.qid).endsWith('-meta'));
 const temaKey = () => 'oi_tema_' + TEMA.id + '_' + (S.me && S.me.id);
 const temaCan = () => isT() || (S.me && S.me.class === TEMA.grp);
@@ -2376,12 +2379,12 @@ function temaFinish() {
 function temaResult(recs, preview) {
   const qs = recs.filter(r => !String(r.qid).endsWith('-meta'));
   const byQ = {}; qs.forEach(r => byQ[r.qid] = r);
-  const score = TEMA.qs.filter((_, i) => byQ[temaQid(i)] && byQ[temaQid(i)].correct).length;
+  const score = TEMA.qs.filter((_, i) => temaOk(i, byQ[temaQid(i)])).length;
   const meta = recs.find(r => String(r.qid).endsWith('-meta')) || S.temaMeta;
   const sec = meta ? +String(meta.chosen).split('|')[1] : 0;
   main().innerHTML = `<div class="card hero"><h1>${preview ? 'Алдын ала қарау (сақталмайды)' : 'Тест аяқталды'}</h1><div class="big">${score} / ${TEMA.qs.length}</div><p>${Math.round(100 * score / TEMA.qs.length)}%${sec ? ` · уақыты ${Math.floor(sec / 60)} мин ${sec % 60} сек` : ''}</p>${preview ? '' : '<p class="m">Нәтиже мұғалімге жіберілді. Тестті қайта тапсыруға болмайды. Қателерді сабақта бірге талдаймыз.</p>'}</div>
-  <div class="card"><h2>Сұрақтар бойынша</h2><div class="tgrid">${TEMA.qs.map((_, i) => { const r = byQ[temaQid(i)]; return `<button disabled class="${r && r.correct ? 'ok' : 'no'}">${i + 1}</button>`; }).join('')}</div>
-  ${preview ? TEMA.qs.map((q, i) => { const r = byQ[temaQid(i)]; return `<p><b>${i + 1}.</b> ${r && r.correct ? '✓' : '✗'} Сенің жауабың: ${esc(r ? r.chosen : '—')} · дұрысы: <b>${esc(q.o[q.a])}</b></p>`; }).join('') : '<p class="m">Жасыл — дұрыс, қызыл — қате немесе жауап берілмеген.</p>'}</div>`;
+  <div class="card"><h2>Сұрақтар бойынша</h2><div class="tgrid">${TEMA.qs.map((_, i) => { const r = byQ[temaQid(i)]; return `<button disabled class="${temaOk(i, r) ? 'ok' : 'no'}">${i + 1}</button>`; }).join('')}</div>
+  ${preview ? TEMA.qs.map((q, i) => { const r = byQ[temaQid(i)]; return `<p><b>${i + 1}.</b> ${temaOk(i, r) ? '✓' : '✗'} Сенің жауабың: ${esc(r ? r.chosen : '—')} · дұрысы: <b>${esc(q.o[q.a])}</b></p>`; }).join('') : '<p class="m">Жасыл — дұрыс, қызыл — қате немесе жауап берілмеген.</p>'}</div>`;
 }
 function temaRender() {
   temaCss();
@@ -2436,7 +2439,7 @@ async function temaTeacher() {
   const rows = studs.map(s => {
     const a = mine.filter(x => x.user_id === s.id), qa = a.filter(x => !String(x.qid).endsWith('-meta')), meta = a.find(x => String(x.qid).endsWith('-meta'));
     const by = {}; qa.forEach(x => { if (!by[x.qid]) by[x.qid] = x; });
-    const sc = Object.values(by).filter(x => x.correct).length, sec = meta ? +String(meta.chosen).split('|')[1] : 0;
+    const sc = TEMA.qs.filter((_, i) => temaOk(i, by[temaQid(i)])).length, sec = meta ? +String(meta.chosen).split('|')[1] : 0;
     return { s, done: qa.length > 0, sc, sec, at: (meta || qa[0] || {}).created_at, by };
   }).sort((x, y) => (y.done - x.done) || (y.sc - x.sc) || x.s.full_name.localeCompare(y.s.full_name));
   const doneR = rows.filter(r => r.done), avg = doneR.length ? Math.round(10 * doneR.reduce((x, r) => x + r.sc, 0) / doneR.length) / 10 : 0;
@@ -2446,13 +2449,13 @@ async function temaTeacher() {
   <div class="tw"><table class="ft"><tr><th>Аты-жөні</th><th>Нәтиже</th><th>%</th><th>Уақыт</th><th>Күні</th></tr>
   ${rows.map(r => `<tr><td>${esc(r.s.full_name)}</td><td>${r.done ? `<b>${r.sc}/20</b>` : '<span class="m">тапсырмады</span>'}</td><td>${r.done ? Math.round(5 * r.sc) + '%' : ''}</td><td>${r.done ? tm(r.sec) : ''}</td><td>${r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''}</td></tr>`).join('')}</table></div>
   <p><button class="g" id="tcsv">Excel-ге жүктеу (CSV)</button> <button class="g" id="tpv">Тестті өзім көріп шығу</button></p></div>
-  <div class="card"><h2>Сұрақтар бойынша (неше оқушы дұрыс шығарды)</h2>${TEMA.qs.map((q, i) => { const c = doneR.filter(r => r.by[temaQid(i)] && r.by[temaQid(i)].correct).length;
+  <div class="card"><h2>Сұрақтар бойынша (неше оқушы дұрыс шығарды)</h2>${TEMA.qs.map((q, i) => { const c = doneR.filter(r => temaOk(i, r.by[temaQid(i)])).length;
     return `<div class="row"><span><b>${i + 1}.</b> ${esc(q.q.length > 70 ? q.q.slice(0, 70) + '…' : q.q)}</span><b>${c}/${doneR.length}</b></div>`; }).join('')}</div>
-  <div class="card"><h2>Оқушылардың жауаптары</h2>${doneR.map(r => `<details><summary>${esc(r.s.full_name)} — ${r.sc}/20</summary>${TEMA.qs.map((q, i) => { const x = r.by[temaQid(i)]; return `<p>${i + 1}. ${x && x.correct ? '✓' : '✗'} ${esc(x ? x.chosen : '—')}${x && x.correct ? '' : ` <span class="m">(дұрысы: ${esc(q.o[q.a])})</span>`}</p>`; }).join('')}</details>`).join('') || '<p class="m">Әзір ешкім тапсырған жоқ.</p>'}</div>`;
+  <div class="card"><h2>Оқушылардың жауаптары</h2>${doneR.map(r => `<details><summary>${esc(r.s.full_name)} — ${r.sc}/20</summary>${TEMA.qs.map((q, i) => { const x = r.by[temaQid(i)]; return `<p>${i + 1}. ${temaOk(i, x) ? '✓' : '✗'} ${esc(x ? x.chosen : '—')}${temaOk(i, x) ? '' : ` <span class="m">(дұрысы: ${esc(q.o[q.a])})</span>`}</p>`; }).join('')}</details>`).join('') || '<p class="m">Әзір ешкім тапсырған жоқ.</p>'}</div>`;
   $('#tpv').onclick = () => temaStart(true);
   $('#tcsv').onclick = () => {
     const head = ['Аты-жөні', 'Нәтиже (20-дан)', 'Пайыз', 'Уақыт', 'Күні'].concat(TEMA.qs.map((_, i) => (i + 1) + '-сұрақ'));
-    const lines = [head].concat(rows.map(r => [r.s.full_name, r.done ? r.sc : 'тапсырмады', r.done ? 5 * r.sc + '%' : '', r.done ? tm(r.sec) : '', r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''].concat(TEMA.qs.map((_, i) => { const x = r.by[temaQid(i)]; return !r.done ? '' : x && x.correct ? '+' : '−'; }))));
+    const lines = [head].concat(rows.map(r => [r.s.full_name, r.done ? r.sc : 'тапсырмады', r.done ? 5 * r.sc + '%' : '', r.done ? tm(r.sec) : '', r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''].concat(TEMA.qs.map((_, i) => { const x = r.by[temaQid(i)]; return !r.done ? '' : temaOk(i, x) ? '+' : '−'; }))));
     dl('Тақырыптық тест - Векторлар.csv', lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\n'));
   };
 }
