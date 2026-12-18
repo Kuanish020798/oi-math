@@ -1761,7 +1761,7 @@ VIEWS.home = async function () {
   main().innerHTML = `<div class="card hero"><h1>Сәлем, ${esc(S.me.full_name.split(' ')[0] || '')}!</h1>
   <p>Мақсат: формуланы жаттау емес, есепті <b>түсініп</b>, өзің шығара алу.</p>
   <div class="kpis"><div><b>${points()}</b><span>ұпай</span></div><div><b>${sv.size}</b><span>шешілген есеп</span></div><div><b>${st.pct}%</b><span>дұрыс жауап</span></div></div></div>
-  ${asg.length ? `<div class="card"><h2>Мұғалім тапсырмалары</h2>${asg.map(a => { const d = prog(a); return `<div class="row"><div><b>${esc(topicName(a.topic))}</b> · ${a.level === 'auto' ? 'барлық деңгей' : 'деңгей ' + a.level} · ${d}/${a.count} ${a.note ? '· ' + esc(a.note) : ''}<br><span class="m">${a.user_id ? 'жеке' : a.grp ? 'топқа: ' + esc(a.grp) : 'барлық оқушыға'} · ${new Date(a.created_at).toLocaleDateString('kk-KZ')}</span></div><button class="g" data-a="${a.id}">${d >= a.count ? 'Орындалды ✓' : 'Бастау'}</button></div>`; }).join('')}</div>` : ''}
+  ${asg.length ? `<div class="card"><h2>Мұғалім тапсырмалары</h2>${asg.map(a => { const d = prog(a); return `<div class="row"><div><b>${esc(topicName(a.topic))}</b> · ${a.level === 'auto' ? 'барлық деңгей' : 'деңгей ' + a.level} · ${d}/${a.count} ${asgNote(a) ? '· ' + esc(asgNote(a)) : ''}<br><span class="m">${a.user_id ? 'жеке' : a.grp ? 'топқа: ' + esc(a.grp) : 'барлық оқушыға'} · берілді ${fmtD(new Date(a.created_at))}${asgDue(a) ? ' · мерзімі <b>' + fmtDT(asgDue(a)) + '</b>' : ''} · ${(x => x.ic + ' ' + x.st + (x.doneAt ? ' ' + fmtDT(x.doneAt) : ''))(asgState(a, S.att))}</span></div><button class="g" data-a="${a.id}">${d >= a.count ? 'Орындалды ✓' : 'Бастау'}</button></div>`; }).join('')}</div>` : ''}
   <div class="card"><h2>Қайдан бастаймын?</h2><div class="grid">
   <a class="tile" href="#/theory"><b>1. Теория</b><span>Нөлден бастап түсіндіру</span></a>
   ${hasTrig() ? '<a class="tile" href="#/explain"><b>2. Шеңбер</b><span>Интерактивті түсіндіру</span></a>' : ''}
@@ -2004,7 +2004,7 @@ VIEWS.practice = function () {
   if (!PR.cur) { main().innerHTML = '<div class="card"><p>Бұл деңгейде есеп жоқ.</p></div>'; return; }
   const a = PR.assign;
   main().innerHTML = `<div class="crumb"><a href="#/practice" id="bk">← Тақырыптар</a> · ${esc(SEC ? SEC.name : '')} › ${esc(topicName(PR.topic))}</div><div class="card">
-  ${a ? `<div class="demo">Мұғалім тапсырмасы: ${esc(topicName(a.topic))}, ${a.level === 'auto' ? 'барлық деңгей' : 'деңгей ' + a.level}, ${a.count} есеп. ${esc(a.note || '')}</div>` : ''}
+  ${a ? `<div class="demo">Мұғалім тапсырмасы: ${esc(topicName(a.topic))}, ${a.level === 'auto' ? 'барлық деңгей' : 'деңгей ' + a.level}, ${a.count} есеп.${asgDue(a) ? ' Мерзімі: ' + fmtDT(asgDue(a)) + '.' : ''} ${esc(asgNote(a))}</div>` : ''}
   <div class="ctl"><label>Деңгей<select id="pl"><option value="auto"${PR.level === 'auto' ? ' selected' : ''}>Автоматты (қиындық бейімделеді)</option>${['A', 'B', 'C'].map(l => `<option value="${l}"${l === PR.level ? ' selected' : ''}>${LV[l]} (${levelList(PR.topic, l).length} есеп)</option>`).join('')}</select></label>
   ${PR.cur.mode === 'dom' ? `<label>Жауап түрі<select id="pm"><option value="mc"${PR.mode === 'mc' ? ' selected' : ''}>Нұсқа таңдау</option><option value="free"${PR.mode === 'free' ? ' selected' : ''}>Өзім жазамын</option></select></label>` : ''}</div></div>
   <div id="prob"></div>`;
@@ -2156,10 +2156,45 @@ VIEWS.teacher = async function () {
   teacherRender();
 };
 
+/* ===== Үй жұмысы: мерзім және орындалған уақыт (18.12.26) =====
+   Мерзім Supabase кестесін өзгертпей, ескертпенің соңына «⏰ISO-уақыт» болып жазылады.
+   Уақыттың бәрі серверде жазылған created_at бойынша есептеледі. */
+const DUE_RE = /\s*⏰(\S+)\s*$/;
+const asgDue = a => { if (a.due_at) return new Date(a.due_at); const m = String(a.note || '').match(DUE_RE); const d = m ? new Date(m[1]) : null; return d && !isNaN(d) ? d : null; };
+const asgNote = a => String(a.note || '').replace(DUE_RE, '').trim();
+const p2 = n => String(n).padStart(2, '0');
+const fmtD = d => p2(d.getDate()) + '.' + p2(d.getMonth() + 1);
+const fmtDT = d => d ? fmtD(d) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) : '—';
+const asgFor = (a, s) => a.user_id ? a.user_id === s.id : (!a.grp || a.grp === s.class);
+const byT = (x, y) => String(x.created_at).localeCompare(String(y.created_at));
+function asgState(a, att) {
+  const ok = att.filter(x => x.correct && x.topic === a.topic && (a.level === 'auto' || x.level === a.level) && x.created_at >= a.created_at).sort(byT);
+  const all = att.filter(x => x.topic === a.topic && x.created_at >= a.created_at).sort(byT);
+  const d = ok.length, due = asgDue(a), now = new Date();
+  const doneAt = d >= a.count ? new Date(ok[a.count - 1].created_at) : null;
+  const first = all.length ? new Date(all[0].created_at) : null, last = all.length ? new Date(all[all.length - 1].created_at) : null;
+  const late = !!(doneAt && due && doneAt > due), miss = !doneAt && !!due && now > due;
+  const st = doneAt ? (late ? 'кешігіп орындады' : 'орындады') : miss ? (d ? 'толық орындамады' : 'орындамады') : (d || all.length ? 'орындап жатыр' : 'әлі бастамады');
+  const ic = doneAt ? (late ? '⚠️' : '✅') : miss ? '❌' : '⏳';
+  return { d: Math.min(d, a.count), n: a.count, due, doneAt, first, last, late, miss, st, ic };
+}
+const asgTitle = a => topicName(a.topic) + (a.level !== 'auto' ? ' (' + a.level + ')' : '') + ', ' + a.count + ' есеп';
+const asgLine = (a, x) => `${fmtD(new Date(a.created_at))} берілді — ${asgTitle(a)}: ${x.ic} ${x.st}` +
+  (x.doneAt ? ' ' + fmtDT(x.doneAt) : x.d ? ' (' + x.d + '/' + x.n + (x.last ? ', соңғы рет ' + fmtDT(x.last) : '') + ')' : '') + (x.due ? '; мерзімі ' + fmtDT(x.due) : '');
+function activeDays(att, days) {
+  const from = Date.now() - days * 864e5, m = {};
+  att.forEach(x => { const t = new Date(x.created_at); if (t.getTime() >= from) { const k = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()); m[k] = m[k] || { t, n: 0 }; m[k].n++; } });
+  return Object.keys(m).sort().map(k => fmtD(m[k].t) + ' (' + m[k].n + ' есеп)');
+}
+const lastSeen = att => att.reduce((b, x) => !b || String(x.created_at) > b ? String(x.created_at) : b, '');
+const dueDefault = () => { const d = new Date(Date.now() + 864e5); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T21:00'; };
+
 /* ===== Ата-анаға арналған қысқа есеп ===== */
 const BIG = () => OI.SECTIONS.map(s => [s.name, OI.secTopics(s)]);
-function parentInfo(s, att, tests) {
+function parentInfo(s, att, tests, asg) {
   const a = att.filter(x => x.user_id === s.id), st = statsOf(a);
+  const hw = (asg || []).filter(x => asgFor(x, s) && Date.now() - new Date(x.created_at).getTime() < 21 * 864e5).sort(byT).map(x => ({ a: x, x: asgState(x, a) }));
+  const days = activeDays(a, 7), ls = lastSeen(a), seen = ls ? fmtDT(new Date(ls)) : '—';
   const ts = tests.filter(x => x.user_id === s.id), lt = ts[ts.length - 1];
   const wk = Date.now() - 7 * 864e5, week = a.filter(x => new Date(x.created_at).getTime() >= wk).length;
   const big = BIG().map(([name, ids]) => { let n = 0, c = 0; ids.forEach(i => { n += st.topics[i].n; c += st.topics[i].c; }); return { name, n, c, p: n ? Math.round(100 * c / n) : null }; });
@@ -2168,12 +2203,15 @@ function parentInfo(s, att, tests) {
   const grade = st.n < 5 ? 'Белсенділік аз' : st.pct >= 75 ? 'Жақсы' : st.pct >= 50 ? 'Орташа' : 'Көмек керек';
   const todo = st.n < 5 ? 'Платформада жүйелі есеп шығару керек' : weak.length ? weak.join(', ') + ' тақырыбын қайталау' : week < 10 ? 'Жақсы, бірақ жиірек шығару керек' : 'Жақсы, осылай жалғастыру';
   const test = lt ? `${lt.score}/${lt.total} (${Math.round(100 * lt.score / lt.total)}%)` : '—';
-  return { st, week, big, good, weak, grade, todo, test };
+  return { st, week, big, good, weak, grade, todo, test, hw, days, seen };
 }
 function parentMsg(s, i) {
   return `Сәлеметсіз бе! ${s.full_name} — математика нәтижесі (KUANMATH)\n` +
     `• Шығарған есеп: ${i.st.n}, дұрысы ${i.st.n ? i.st.pct + '%' : '—'}\n` +
     `• Соңғы 7 күнде: ${i.week} есеп\n` +
+    `• Есеп шығарған күндері (7 күн): ${i.days.length ? i.days.join(', ') : 'жоқ'}\n` +
+    `• Соңғы рет шығарған уақыты: ${i.seen}\n` +
+    (i.hw.length ? `• Үй жұмыстары:\n${i.hw.map(h => '   – ' + asgLine(h.a, h.x)).join('\n')}\n` : '') +
     `• Соңғы ҰБТ тест: ${i.test}\n` +
     (i.good.length ? `• Жақсы меңгерген: ${i.good.join(', ')}\n` : '') +
     (i.weak.length ? `• Қайталау керек: ${i.weak.join(', ')}\n` : '') +
@@ -2217,7 +2255,7 @@ function teacherRender() {
       a.filter(x => !x.correct).forEach(x => { const k = x.tag || 'other'; tags[k] = (tags[k] || 0) + 1; });
       const last = {}; a.forEach(x => last[x.qid] = x);
       const bad = Object.values(last).filter(x => !x.correct && OI.byId[x.qid]).slice(-15).reverse();
-      body += `<div class="card"><h2>${esc(r.s.full_name)}</h2><label>Тобы<select id="gs">${grpOpts(r.s.class)}</select></label><div class="actions"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(parentMsg(r.s, parentInfo(r.s, att, tests)))}">Ата-анаға WhatsApp</a><button class="g sm" id="ds">Оқушыны өшіру</button></div><div class="kpis"><div><b>${r.st.n}</b><span>тапсырма</span></div><div><b>${r.st.c}</b><span>дұрыс</span></div><div><b>${r.st.w}</b><span>қате</span></div><div><b>${r.st.n ? r.st.pct + '%' : '–'}</b><span>пайыз</span></div></div>
+      body += `<div class="card"><h2>${esc(r.s.full_name)}</h2><label>Тобы<select id="gs">${grpOpts(r.s.class)}</select></label><div class="actions"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(parentMsg(r.s, parentInfo(r.s, att, tests, asg)))}">Ата-анаға WhatsApp</a><button class="g sm" id="ds">Оқушыны өшіру</button></div><div class="kpis"><div><b>${r.st.n}</b><span>тапсырма</span></div><div><b>${r.st.c}</b><span>дұрыс</span></div><div><b>${r.st.w}</b><span>қате</span></div><div><b>${r.st.n ? r.st.pct + '%' : '–'}</b><span>пайыз</span></div></div>
       ${(() => { const tt = triedTopics(a, cols), rest = cols.filter(t => !tt.includes(t));
         return (tt.length ? tt.map(t => `<div class="lvb"><b>${esc(t.name)}</b>${['A', 'B', 'C'].map(L => { const q = lvlStat(a, t.id, L); return q.N ? `<div class="row"><span>${lvlName[L]}</span><span class="${q.t ? pctCls(q.t, q.c) : 'na'}">${esc(lvlText(q))}</span></div>` : ''; }).join('')}</div>`).join('') : '<p class="m">Әзір бірде-бір есеп шығармаған.</p>')
           + (rest.length && tt.length ? `<p class="m">Әлі бастамаған тақырыптар: ${rest.map(t => esc(t.name)).join(', ')}.</p>` : ''); })()}</div>
@@ -2228,8 +2266,8 @@ function teacherRender() {
   if (TS.tab === 'assign') {
     body = `<div class="card"><h2>Жеке тапсырма тағайындау</h2><form id="af2"><label>Кімге<select id="as"><option value="">Барлық оқушыға</option>${CFG.GROUPS.map(g => `<option value="g:${esc(g)}"${TS.grp === g ? ' selected' : ''}>Топқа: ${esc(g)}</option>`).join('')}<optgroup label="Жеке оқушыға">${students.map(s => `<option value="${s.id}">${esc(s.full_name)}</option>`).join('')}</optgroup></select></label>
     <label>Тақырып${topicSel('at', 1)}</label><label>Деңгей<select id="al"><option value="auto">Автоматты</option><option>A</option><option>B</option><option>C</option></select></label>
-    <label>Есеп саны<input id="ac" type="number" min="1" max="50" value="10"></label><label>Ескертпе<input id="an" placeholder="міндетті емес"></label><button type="submit">Тағайындау</button></form></div>
-    <div class="card"><h2>Берілген тапсырмалар</h2>${asg.length ? asg.map(a => `<div class="row"><span>${esc(a.user_id ? (allS.find(s => s.id === a.user_id) || {}).full_name || 'оқушы' : a.grp ? 'Топ: ' + a.grp : 'Барлығына')} · ${esc(topicName(a.topic))} · ${a.level} · ${a.count} есеп ${a.note ? '· ' + esc(a.note) : ''}</span><button class="g sm" data-d="${a.id}">Жою</button></div>`).join('') : '<p class="m">Әзір жоқ.</p>'}</div>`;
+    <label>Есеп саны<input id="ac" type="number" min="1" max="50" value="10"></label><label>Мерзімі (қашанға дейін)<input id="ad" type="datetime-local" value="${dueDefault()}"></label><label>Ескертпе<input id="an" placeholder="міндетті емес"></label><button type="submit">Тағайындау</button></form></div>
+    <div class="card"><h2>Берілген тапсырмалар</h2><p class="m">Әр тапсырманы ашсаңыз — кім қашан орындағаны көрінеді. ✅ уақытында · ⚠️ кешікті · ❌ орындамады · ⏳ мерзімі бітпеген.</p>${asg.length ? asg.map(a => { const who = allS.filter(s => asgFor(a, s)), xs = who.map(s => ({ s, x: asgState(a, att.filter(y => y.user_id === s.id)) })), due = asgDue(a), cnt = k => xs.filter(z => z.x.ic === k).length; return `<details class="row" style="display:block"><summary><b>${esc(a.user_id ? (allS.find(s => s.id === a.user_id) || {}).full_name || 'оқушы' : a.grp ? 'Топ: ' + a.grp : 'Барлығына')}</b> · ${esc(topicName(a.topic))} · ${a.level} · ${a.count} есеп ${asgNote(a) ? '· ' + esc(asgNote(a)) : ''}<br><span class="m">берілді ${fmtDT(new Date(a.created_at))}${due ? ' · мерзімі <b>' + fmtDT(due) + '</b>' : ' · мерзімі жоқ'} · ✅ ${cnt('✅')} · ⚠️ ${cnt('⚠️')} · ❌ ${cnt('❌')} · ⏳ ${cnt('⏳')}</span></summary><div class="tw"><table class="ft"><tr><th>Оқушы</th><th>Орындады</th><th>Аяқтаған уақыты</th><th>Соңғы рет</th><th>Күйі</th></tr>${xs.map(z => `<tr><td>${esc(z.s.full_name)}</td><td>${z.x.d}/${z.x.n}</td><td>${z.x.doneAt ? fmtDT(z.x.doneAt) : '—'}</td><td>${z.x.last ? fmtDT(z.x.last) : '—'}</td><td>${z.x.ic} ${z.x.st}</td></tr>`).join('') || '<tr><td colspan="5">Оқушы жоқ</td></tr>'}</table></div><button class="g sm" data-d="${a.id}">Жою</button></details>`; }).join('') : '<p class="m">Әзір жоқ.</p>'}</div>`;
   }
   if (TS.tab === 'topics') {
     body = `<div class="card"><h2>Топқа тақырып ашу/жабу</h2><p class="m">Белгіленген тақырыптарды ғана сол топтың оқушысы көреді (практика, теория, формулалар, ҰБТ тест). Өзгерісті «Сақтау» арқылы бекітіңіз.</p></div>` + CFG.GROUPS.map((g, gi) => `<div class="card"><h2>${esc(g)} <span class="m">(${allS.filter(s => s.class === g).length} оқушы)</span></h2>${OI.SECTIONS.map(sc => `<h3>${esc(sc.name)}</h3>` + OI.secTopics(sc).map(t => `<label class="chk"><input type="checkbox" data-g="${gi}" value="${t}"${topicsOf(g).includes(t) ? ' checked' : ''}> ${esc(topicName(t))}</label>`).join('')).join('')}<div class="actions"><button class="g sm" data-all="${gi}">Барлығын ашу</button><button data-save="${gi}">Сақтау</button></div></div>`).join('');
@@ -2248,10 +2286,11 @@ function teacherRender() {
   $$('.gb button').forEach(b => b.onclick = () => { TS.grp = b.dataset.g; teacherRender(); });
   if ($('#xp')) $('#xp').onclick = () => {
     const d = new Date().toLocaleDateString('kk-KZ');
-    const head = ['№', 'Оқушы', 'Тобы', 'Шығарған есеп', 'Дұрыс жауап', 'Соңғы 7 күнде', ...BIG().map(b => b[0]), 'Соңғы ҰБТ тест', 'Жалпы баға', 'Ұсыныс'];
-    const body = rows.map((r, k) => { const i = parentInfo(r.s, att, tests); return [k + 1, r.s.full_name, r.s.class || '', i.st.n, i.st.n ? i.st.pct + '%' : '—', i.week, ...i.big.map(b => b.p === null ? '—' : b.p + '%'), i.test, i.grade, i.todo]; });
+    const head = ['№', 'Оқушы', 'Тобы', 'Шығарған есеп', 'Дұрыс жауап', 'Соңғы 7 күнде', 'Есеп шығарған күндері', 'Соңғы рет шығарған', 'Үй жұмыстары (күні, уақыты)', ...BIG().map(b => b[0]), 'Соңғы ҰБТ тест', 'Жалпы баға', 'Ұсыныс'];
+    const body = rows.map((r, k) => { const i = parentInfo(r.s, att, tests, asg); return [k + 1, r.s.full_name, r.s.class || '', i.st.n, i.st.n ? i.st.pct + '%' : '—', i.week, i.days.join(', ') || 'жоқ', i.seen, i.hw.length ? i.hw.map(h => asgLine(h.a, h.x)).join(' | ') : '—', ...i.big.map(b => b.p === null ? '—' : b.p + '%'), i.test, i.grade, i.todo]; });
     const lines = [['KUANMATH — математикадан нәтиже' + (TS.grp ? ' (' + TS.grp + ')' : '')], ['Күні: ' + d], [], head, ...body, [],
-      ['Жалпы баға: Жақсы — 75% және жоғары; Орташа — 50–74%; Көмек керек — 50%-дан төмен; Белсенділік аз — 5 есептен аз шығарған.']];
+      ['Жалпы баға: Жақсы — 75% және жоғары; Орташа — 50–74%; Көмек керек — 50%-дан төмен; Белсенділік аз — 5 есептен аз шығарған.'],
+      ['Үй жұмысы: ✅ уақытында орындады; ⚠️ кешігіп орындады; ❌ мерзімінде орындамады; ⏳ мерзімі әлі бітпеген. Уақыттың бәрі сервердің уақыты бойынша.']];
     dl('ata-anaga-' + (TS.grp || 'barlyq') + '.csv', lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n'));
   };
   if ($('#xl')) $('#xl').onclick = () => {
@@ -2285,7 +2324,7 @@ function teacherRender() {
   }));
   if ($('#rf')) $('#rf').onclick = () => VIEWS.teacher();
   if ($('#ss')) $('#ss').onchange = e => { TS.sel = e.target.value; teacherRender(); };
-  if ($('#af2')) $('#af2').onsubmit = guard(async e => { e.preventDefault(); const who = $('#as').value; await DB.addAssignment({ user_id: who && !who.startsWith('g:') ? who : null, grp: who.startsWith('g:') ? who.slice(2) : null, topic: +$('#at').value, level: $('#al').value, count: +$('#ac').value || 10, note: $('#an').value.trim() }); toast('Тапсырма берілді.'); TS.data.asg = await DB.assignments(); teacherRender(); });
+  if ($('#af2')) $('#af2').onsubmit = guard(async e => { e.preventDefault(); const who = $('#as').value; await DB.addAssignment({ user_id: who && !who.startsWith('g:') ? who : null, grp: who.startsWith('g:') ? who.slice(2) : null, topic: +$('#at').value, level: $('#al').value, count: +$('#ac').value || 10, note: ($('#an').value.trim().replace(/⏰/g, '') + ($('#ad').value ? ' ⏰' + new Date($('#ad').value).toISOString() : '')).trim() }); toast('Тапсырма берілді.'); TS.data.asg = await DB.assignments(); teacherRender(); });
   $$('[data-d]').forEach(b => b.onclick = guard(async () => { await DB.delAssignment(b.dataset.d); TS.data.asg = await DB.assignments(); teacherRender(); }));
   if ($('#rf2')) $('#rf2').onsubmit = guard(async e => {
     e.preventDefault(); const u = normU($('#ru').value);
