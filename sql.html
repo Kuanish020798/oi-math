@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="kk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KUANMATH · SQL</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px;line-height:1.45;color:#1b1b1b}pre{background:#f3f4f6;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:13px}button{font-size:18px;padding:12px 18px;border:0;border-radius:10px;background:#1f3a68;color:#fff;width:100%}ol{padding-left:20px}</style></head><body>
+<h2>Құпиясөзді жаңарту функциясы</h2>
+<ol><li>«Кодты көшіру» батырмасын бас.</li><li>Supabase → SQL Editor → New query → кодты қой.</li><li>Run бас. «Success» шықса — дайын.</li></ol>
+<button id="b">Кодты көшіру</button><p id="m"></p><pre id="c">create or replace function public.teacher_reset_password(sid uuid, pw text)
+returns void language plpgsql security definer
+set search_path = public, extensions, auth as $$
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and role = &#x27;teacher&#x27;) then
+    raise exception &#x27;Тек мұғалім&#x27;;
+  end if;
+  if exists (select 1 from public.profiles where id = sid and role = &#x27;teacher&#x27;) then
+    raise exception &#x27;Мұғалімнің құпиясөзі бұлай өзгертілмейді&#x27;;
+  end if;
+  if length(pw) &lt; 6 then raise exception &#x27;Құпиясөз кемінде 6 таңба&#x27;; end if;
+  update auth.users set encrypted_password = extensions.crypt(pw, extensions.gen_salt(&#x27;bf&#x27;)), updated_at = now() where id = sid;
+end; $$;
+revoke all on function public.teacher_reset_password(uuid, text) from public, anon;
+grant execute on function public.teacher_reset_password(uuid, text) to authenticated;
+</pre>
+<script>document.getElementById('b').onclick=async()=>{const t=document.getElementById('c').textContent;try{await navigator.clipboard.writeText(t);document.getElementById('m').textContent='Көшірілді ✓';}catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById('c'));const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');document.getElementById('m').textContent='Көшірілді ✓';}};</script>
+</body></html>
