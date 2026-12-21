@@ -1590,7 +1590,8 @@ const Local = {
     LS.set('oi_users', LS.get('oi_users', []).filter(u => u.id !== id || u.role === 'teacher'));
     LS.set('oi_att', LS.get('oi_att', []).filter(a => a.user_id !== id)); LS.set('oi_tests', LS.get('oi_tests', []).filter(a => a.user_id !== id));
     LS.set('oi_asg', LS.get('oi_asg', []).filter(a => a.user_id !== id));
-  }
+  },
+  async resetPw(id, pw) { LS.set('oi_users', LS.get('oi_users', []).map(u => u.id === id && u.role !== 'teacher' ? { ...u, pw: btoa(unescape(encodeURIComponent(pw))) } : u)); }
 };
 const SB = {
   mode: 'supabase', tok: null, rt: null, exp: 0, uid: null,
@@ -1668,7 +1669,8 @@ const SB = {
     await this.rest('group_topics', { method: 'POST', body: ids.map(t => ({ grp: g, topic: t })), prefer: 'return=minimal' });
   },
   setGroup(id, g) { return this.rest('profiles?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: { class: g }, prefer: 'return=minimal' }); },
-  delStudent(id) { return this.rest('rpc/delete_student', { method: 'POST', body: { sid: id } }); }
+  delStudent(id) { return this.rest('rpc/delete_student', { method: 'POST', body: { sid: id } }); },
+  resetPw(id, pw) { return this.rest('rpc/teacher_reset_password', { method: 'POST', body: { sid: id, pw } }); }
 };
 const DB = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY ? SB : Local;
 
@@ -1771,6 +1773,7 @@ function authView() {
   <form id="af" class="card" autocomplete="on">
    ${authTab === 'up' ? `<label>Аты-жөні<input id="fn" required autocomplete="name"></label>${DB.mode === 'supabase' ? '<label>Тіркелу коды (мұғалім береді)<input id="cc" required autocomplete="off" autocapitalize="characters" placeholder="мысалы, AB12-CD34"></label>' : `<label>Тобы<select id="cl" required>${grpOpts('')}</select></label>`}` : ''}
    <label>Логин (латын әріптері, сандар)<input id="un" required autocapitalize="none" autocomplete="username"></label>
+   ${authTab === 'in' ? '<p class="m" style="margin:-4px 0 8px">Құпиясөзді ұмыттыңыз ба? Мұғаліміңізге жазыңыз — ол бір минутта жаңа құпиясөз береді.</p>' : ''}
    <label>Құпиясөз (кемінде 6 таңба)<input id="pw" type="password" required minlength="6" autocomplete="${authTab === 'up' ? 'new-password' : 'current-password'}"></label>
    ${authTab === 'up' && DB.mode === 'local' ? '<label>Мұғалім коды (оқушыға керек емес)<input id="tc"></label>' : ''}
    <button type="submit" class="pri">${authTab === 'in' ? 'Кіру' : 'Тіркелу'}</button><p class="err" id="ae"></p></form></div>`;
@@ -2299,7 +2302,7 @@ function teacherRender() {
       a.filter(x => !x.correct).forEach(x => { const k = x.tag || 'other'; tags[k] = (tags[k] || 0) + 1; });
       const last = {}; a.forEach(x => last[x.qid] = x);
       const bad = Object.values(last).filter(x => !x.correct && OI.byId[x.qid]).slice(-15).reverse();
-      body += `<div class="card"><h2>${esc(r.s.full_name)}</h2><label>Тобы<select id="gs">${grpOpts(r.s.class)}</select></label>${isMSg(r.s.class) ? '' : `<label class="chk"><input type="checkbox" id="xms"${alsoMS(r.s) ? ' checked' : ''}> Мат сауаттылыққа (МС) да қатысады — бір логинмен екі бағытты да көреді</label>`}<div class="actions"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(parentMsg(r.s, parentInfo(r.s, att, tests, asg)))}">Ата-анаға WhatsApp</a><button class="g sm" id="ds">Оқушыны өшіру</button></div>${(() => { const a = att.filter(x => x.user_id === r.s.id).concat(tests.filter(x => x.user_id === r.s.id)).sort(byT), f = a[0], l = a[a.length - 1], dd = new Set(a.map(x => fmtD(new Date(x.created_at)))); return `<p class="m">Логин: <b>${esc(r.s.username || '—')}</b> · Тіркелген: <b>${r.s.created_at ? fmtDT(new Date(r.s.created_at)) + ' ' + new Date(r.s.created_at).getFullYear() : 'белгісіз'}</b><br>Бірінші рет есеп шығарған: <b>${f ? fmtDT(new Date(f.created_at)) : 'әлі жоқ'}</b> · Соңғы рет: <b>${l ? fmtDT(new Date(l.created_at)) : 'әлі жоқ'}</b> · Белсенді күндер саны: <b>${dd.size}</b></p>`; })()}<div class="kpis"><div><b>${r.st.n}</b><span>тапсырма</span></div><div><b>${r.st.c}</b><span>дұрыс</span></div><div><b>${r.st.w}</b><span>қате</span></div><div><b>${r.st.n ? r.st.pct + '%' : '–'}</b><span>пайыз</span></div></div>
+      body += `<div class="card"><h2>${esc(r.s.full_name)}</h2><label>Тобы<select id="gs">${grpOpts(r.s.class)}</select></label>${isMSg(r.s.class) ? '' : `<label class="chk"><input type="checkbox" id="xms"${alsoMS(r.s) ? ' checked' : ''}> Мат сауаттылыққа (МС) да қатысады — бір логинмен екі бағытты да көреді</label>`}<div class="actions"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(parentMsg(r.s, parentInfo(r.s, att, tests, asg)))}">Ата-анаға WhatsApp</a><button class="sm" id="rpw">Құпиясөзді жаңарту</button><button class="g sm" id="ds">Оқушыны өшіру</button></div><div id="rpwo"></div>${(() => { const a = att.filter(x => x.user_id === r.s.id).concat(tests.filter(x => x.user_id === r.s.id)).sort(byT), f = a[0], l = a[a.length - 1], dd = new Set(a.map(x => fmtD(new Date(x.created_at)))); return `<p class="m">Логин: <b>${esc(r.s.username || '—')}</b> · Тіркелген: <b>${r.s.created_at ? fmtDT(new Date(r.s.created_at)) + ' ' + new Date(r.s.created_at).getFullYear() : 'белгісіз'}</b><br>Бірінші рет есеп шығарған: <b>${f ? fmtDT(new Date(f.created_at)) : 'әлі жоқ'}</b> · Соңғы рет: <b>${l ? fmtDT(new Date(l.created_at)) : 'әлі жоқ'}</b> · Белсенді күндер саны: <b>${dd.size}</b></p>`; })()}<div class="kpis"><div><b>${r.st.n}</b><span>тапсырма</span></div><div><b>${r.st.c}</b><span>дұрыс</span></div><div><b>${r.st.w}</b><span>қате</span></div><div><b>${r.st.n ? r.st.pct + '%' : '–'}</b><span>пайыз</span></div></div>
       ${(() => { const tt = triedTopics(a, cols), rest = cols.filter(t => !tt.includes(t));
         return (tt.length ? tt.map(t => `<div class="lvb"><b>${esc(t.name)}</b>${['A', 'B', 'C'].map(L => { const q = lvlStat(a, t.id, L); return q.N ? `<div class="row"><span>${lvlName[L]}</span><span class="${q.t ? pctCls(q.t, q.c) : 'na'}">${esc(lvlText(q))}</span></div>` : ''; }).join('')}</div>`).join('') : '<p class="m">Әзір бірде-бір есеп шығармаған.</p>')
           + (rest.length && tt.length ? `<p class="m">Әлі бастамаған тақырыптар: ${rest.map(t => esc(t.name)).join(', ')}.</p>` : ''); })()}</div>
@@ -2361,6 +2364,16 @@ function teacherRender() {
     toast(e.target.checked ? 'Енді бұл оқушы мат сауаттылықты да көреді.' : 'МС бағыты бұл оқушыдан алынды.'); teacherRender();
   });
   if ($('#gs')) $('#gs').onchange = guard(async e => { if (!e.target.value) return; await DB.setGroup(TS.sel, e.target.value); TS.data.all = (await DB.profiles()).filter(p => p.role !== 'teacher'); toast('Топ өзгертілді.'); teacherRender(); });
+  if ($('#rpw')) $('#rpw').onclick = guard(async () => {
+    const st = students.find(x => x.id === TS.sel); if (!st) return;
+    if (!confirm(st.full_name + ' оқушысына жаңа құпиясөз жасалады. Ескі құпиясөзі жарамай қалады. Жалғастырасыз ба?')) return;
+    const A = 'abcdefghkmnpqrstuvwxyz', rnd = n => { const b = new Uint32Array(n); crypto.getRandomValues(b); return [...b]; };
+    const pw = rnd(3).map(x => A[x % A.length]).join('') + rnd(4).map(x => x % 10).join('');
+    try { await DB.resetPw(st.id, pw); }
+    catch (e) { if (/teacher_reset_password|404|function|could not find/i.test(String(e && e.message))) throw new Error('Supabase-те «teacher_reset_password» функциясы әлі қосылмаған. SQL-ді бір рет іске қосу керек.'); throw e; }
+    const msg = `KUANMATH: ${st.full_name}\nЛогин: ${st.username || '—'}\nЖаңа құпиясөз: ${pw}\nСілтеме: https://kuanish020798.github.io/oi-math/`;
+    $('#rpwo').innerHTML = `<div class="card" style="margin-top:10px"><b>Жаңа құпиясөз дайын.</b><p>Логин: <b>${esc(st.username || '—')}</b><br>Құпиясөз: <b style="font-size:1.25em;letter-spacing:.05em">${pw}</b></p><div class="actions"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Оқушыға WhatsApp арқылы жіберу</a></div><p class="m">Бұл құпиясөз тек осы жерде бір рет көрсетіледі.</p></div>`;
+  });
   if ($('#ds')) $('#ds').onclick = guard(async () => {
     const st = students.find(x => x.id === TS.sel); if (!st) return;
     if (!confirm(st.full_name + ' оқушысын және оның барлық нәтижесін өшіресіз бе? Қайтару мүмкін емес.')) return;
