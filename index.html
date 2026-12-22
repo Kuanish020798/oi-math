@@ -2597,12 +2597,33 @@ async function temaSend(recs) {
 async function temaFlush() {
   const p = LS.get(temaKey() + '_pending', null);
   if (!p || DB.mode !== 'supabase') return true;
-  try { await temaSend(p); LS.set(temaKey() + '_pending', null); return true; } catch (e) { return false; }
+  const k = temaKey() + '_pending', q1 = TEMA.id + '-1';
+  try { if (!(await DB.myAttempts()).some(a => a.qid === q1)) await temaSend(p); LS.set(k, null); return true; } catch (e) { return false; }
 }
 /* Интернет болмай жіберілмей қалған нәтижелерді (кез келген тесттің) басты бет ашылғанда қайта жібереміз */
+/* Аяқталмаған тесттің күйі серверде де сақталады (qid = 'TP1-prog-meta', chosen = {t0, cur, ans}):
+   басқа телефоннан/браузерден кірсе де сол жерден, сол уақытпен жалғасады, басынан бастай алмайды. */
+const temaProgQid = () => TEMA.id + '-prog-meta';
+const temaProgRec = () => ({ qid: temaProgQid(), topic: TEMA.qs[0].t, level: 'T', correct: false, chosen: JSON.stringify({ t0: TM.t0, cur: TM.cur, ans: TM.ans }), tag: null, kind: 'ubt' });
+let temaProgT = null;
+function temaProgLater() {
+  if (DB.mode !== 'supabase' || !TM || TM.preview) return;
+  clearTimeout(temaProgT); const T = TEMA;
+  temaProgT = setTimeout(() => { if (TM && !TM.preview && T === TEMA) temaSend([temaProgRec()]).catch(() => { }); }, 1500);
+}
+/* Серверден соңғы күйді алу: тапсырып қойған ба, әлде бастап кеткен бе */
+async function temaSync() {
+  if (DB.mode !== 'supabase') return { done: [], prog: null };
+  const all = await DB.myAttempts(), mine = all.filter(a => String(a.qid).startsWith(TEMA.id + '-'));
+  const done = mine.filter(a => !String(a.qid).endsWith('-meta')), meta = mine.find(a => a.qid === TEMA.id + '-meta');
+  if (done.length) { const has = new Set(S.att.map(a => a.id)); S.att = S.att.concat(done.filter(a => !has.has(a.id) && !temaMine(S.att).some(x => x.qid === a.qid))); if (meta && !temaMeta()) S.temaMetas = (S.temaMetas || []).concat([meta]); }
+  let prog = null;
+  mine.filter(a => a.qid === temaProgQid()).forEach(a => { try { const x = JSON.parse(a.chosen); if (Array.isArray(x.ans) && x.ans.length === TEMA.qs.length) prog = { ans: x.ans, cur: x.cur || 0, t0: Math.min(x.t0, prog ? prog.t0 : Infinity), preview: false }; } catch (e) { } });
+  return { done, prog };
+}
 async function temaFlushAll() {
   if (DB.mode !== 'supabase') return;
-  for (const T of TEMAS) { const k = 'oi_tema_' + T.id + '_' + S.me.id + '_pending', p = LS.get(k, null); if (!p) continue; try { await temaSend(p); LS.set(k, null); } catch (e) { } }
+  for (const T of TEMAS) { const k = 'oi_tema_' + T.id + '_' + S.me.id + '_pending', p = LS.get(k, null); if (!p) continue; try { if (!(await DB.myAttempts()).some(a => a.qid === T.id + '-1')) await temaSend(p); LS.set(k, null); } catch (e) { } }
 }
 /* Растау терезесі бет ішінде: кейбір қолданбалардың ішкі браузерінде (WhatsApp, Telegram, Instagram) confirm() шықпайды не бірден «жоқ» қайтарады */
 function temaAsk(msg, okText, cb) {
@@ -2616,7 +2637,7 @@ function temaAsk(msg, okText, cb) {
   w.querySelector('[data-x="1"]').onclick = () => { w.remove(); try { cb(); } catch (e) { toast('Қате: ' + (e.message || e), true); } };
 }
 function temaFinish() {
-  clearInterval(timer); timer = null;
+  clearInterval(timer); timer = null; clearTimeout(temaProgT);
   const sec = Math.min(TEMA.minutes * 60, Math.round((Date.now() - TM.t0) / 1000));
   let score = 0;
   const recs = TEMA.qs.map((q, i) => { const j = TM.ans[i], ok = j === q.a; if (ok) score++;
@@ -2669,9 +2690,9 @@ function temaRender() {
   ${q.c ? `<div class="tctx">${esc(TEMA.ctx)}</div>` : ''}<p>${esc(q.q)}</p>
   <div class="opts">${q.o.map((o, j) => `<button class="opt${TM.ans[i] === j ? ' on' : ''}" data-j="${j}"><span class="ltr">${'ABCD'[j]}</span><span class="ot">${esc(o)}</span></button>`).join('')}</div>
   <div class="tnav"><button class="g" id="tp"${i === 0 ? ' disabled' : ''}>← Алдыңғы</button><button class="g" id="tn"${i === n - 1 ? ' disabled' : ''}>Келесі →</button></div></div>
-  <button class="pri" id="tf">Тестті аяқтау</button><p class="m twarn">Жауаптар осы құрылғыда сақталады: беттен шығып кетсең, қайта кіргенде осы жерден жалғасады. Уақыт тоқтамайды.</p>`;
+  <button class="pri" id="tf">Тестті аяқтау</button><p class="m twarn">Жауаптар автоматты сақталады: беттен шығып кетсең де, басқа телефоннан кірсең де осы жерден жалғасады. Уақыт тоқтамайды.</p>`;
   const save = () => { if (TM) LS.set(temaKey(), TM); };
-  $$('.opt').forEach(b => b.onclick = () => { TM.ans[i] = +b.dataset.j; save(); temaRender(); });
+  $$('.opt').forEach(b => b.onclick = () => { TM.ans[i] = +b.dataset.j; save(); temaProgLater(); temaRender(); });
   $$('[data-go]').forEach(b => b.onclick = () => { TM.cur = +b.dataset.go; save(); temaRender(); scrollTo(0, 0); });
   $('#tp').onclick = () => { TM.cur = Math.max(0, i - 1); save(); temaRender(); };
   $('#tn').onclick = () => { TM.cur = Math.min(n - 1, i + 1); save(); temaRender(); };
@@ -2700,14 +2721,28 @@ VIEWS.tema = async function (args) {
   const done = temaMine(S.att);
   const local = LS.get(temaKey() + '_done', null);
   if (done.length || local) return temaResult(done.length ? done.concat(temaMeta() ? [temaMeta()] : []) : local, false);
-  const saved = LS.get(temaKey(), null);
-  if (saved && saved.ans) return temaStart(false);
+  main().innerHTML = '<div class="card"><p>Жүктелуде…</p></div>';
+  const T0 = TEMA; let sv = null;
+  try { sv = await temaSync(); } catch (e) { }
+  if (T0 !== TEMA || !location.hash.startsWith('#/tema')) return;
+  if (sv && sv.done.length) { LS.set(temaKey(), null); return temaResult(sv.done.concat(temaMeta() ? [temaMeta()] : []), false); }
+  let saved = LS.get(temaKey(), null);
+  if (saved && (!saved.ans || saved.preview)) saved = null;
+  if (sv && sv.prog) { const p = sv.prog, n = x => x.ans.filter(v => v >= 0).length; saved = saved && n(saved) >= n(p) ? { ...saved, t0: Math.min(saved.t0, p.t0) } : p; LS.set(temaKey(), saved); }
+  if (saved) { temaStart(false); if (sv && !sv.prog) temaProgLater(); return; }
   main().innerHTML = `<div class="card"><h2>${TEMA.id === 'TV1' ? 'Тақырыптық тест: ' : ''}${esc(TEMA.title)}</h2>
   <p>${temaN()} сұрақ ҰБТ форматында: 1–${temaPr()} — жеке есептер, ${temaPr() + 1}–${temaN()} — бір контекстке (${esc(TEMA.ctxAbout)}) арналған тапсырмалар. Әр сұрақта бір дұрыс жауап.</p>
-  <p>Уақыты — <b>${TEMA.minutes} минут</b>. Тестті <b>бір рет қана</b> тапсыруға болады. Беттен шығып кетсең, қайта кіргенде сол сұрақтан жалғасады (уақыт тоқтамайды).</p>
+  <p>Уақыты — <b>${TEMA.minutes} минут</b>. Тестті <b>бір рет қана</b> тапсыруға болады. Беттен шығып кетсең, интернет үзілсе не басқа телефоннан кірсең де, сол жерден жалғасады (уақыт тоқтамайды).</p>
   <p>Нәтиже «Тестті аяқтау» батырмасын басқаннан кейін ғана шығады және мұғалімге автоматты жіберіледі.</p>
   <button class="pri" id="ts">Тестті бастау</button></div>`;
-  $('#ts').onclick = () => temaAsk('Тест басталады, уақыт жүреді. Бастаймыз ба?', 'Бастау', () => temaStart(false));
+  $('#ts').onclick = () => temaAsk('Тест басталады, уақыт жүреді. Бастаймыз ба?', 'Бастау', async () => {
+    /* Бастағаны серверге жазылмайынша тест ашылмайды: басқа құрылғыдан қайта бастауға жол жоқ */
+    if (DB.mode === 'supabase') {
+      try { const x = await temaSync(); if (x.done.length || x.prog) return VIEWS.tema([TEMA.id]); TM = { ans: TEMA.qs.map(() => -1), cur: 0, t0: Date.now(), preview: false }; await temaSend([temaProgRec()]); LS.set(temaKey(), TM); }
+      catch (e) { TM = null; return toast('Интернет жоқ сияқты. Байланысты тексеріп, «Бастау» батырмасын қайта бас.', true); }
+    }
+    temaStart(false);
+  });
 };
 async function temaTeacher() {
   main().innerHTML = '<div class="card"><p>Жүктелуде…</p></div>';
@@ -2715,10 +2750,10 @@ async function temaTeacher() {
   const mine = att.filter(a => String(a.qid).startsWith(TEMA.id + '-')), gs = temaGrps(TEMA), did = new Set(mine.map(a => a.user_id)), N = temaN();
   const studs = pr.filter(p => p.role !== 'teacher' && (gs.includes(p.class) || did.has(p.id)));
   const rows = studs.map(s => {
-    const a = mine.filter(x => x.user_id === s.id), qa = a.filter(x => !String(x.qid).endsWith('-meta')), meta = a.find(x => String(x.qid).endsWith('-meta'));
+    const a = mine.filter(x => x.user_id === s.id), qa = a.filter(x => !String(x.qid).endsWith('-meta')), meta = a.find(x => x.qid === TEMA.id + '-meta'), going = a.some(x => x.qid === temaProgQid());
     const by = {}; qa.forEach(x => { if (!by[x.qid]) by[x.qid] = x; });
     const sc = TEMA.qs.filter((_, i) => temaOk(i, by[temaQid(i)])).length, sec = meta ? +String(meta.chosen).split('|')[1] : 0;
-    return { s, done: qa.length > 0, sc, sec, at: (meta || qa[0] || {}).created_at, by };
+    return { s, going, done: qa.length > 0, sc, sec, at: (meta || qa[0] || {}).created_at, by };
   }).sort((x, y) => (y.done - x.done) || (y.sc - x.sc) || x.s.full_name.localeCompare(y.s.full_name));
   const doneR = rows.filter(r => r.done), avg = doneR.length ? Math.round(10 * doneR.reduce((x, r) => x + r.sc, 0) / doneR.length) / 10 : 0;
   const tm = s => s ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '—';
@@ -2726,7 +2761,7 @@ async function temaTeacher() {
   ${TEMA.topic ? `<div class="actions">${dirGroups('math').map((g, k) => `<button class="${gs.includes(g) ? 'g' : ''}" data-tg="${k}">${esc(g)}: ${gs.includes(g) ? 'жабу' : 'тестті ашу'}</button>`).join('')}</div>` : ''}
   <div class="kpis"><div><b>${doneR.length}/${studs.length}</b><span>тапсырды</span></div><div><b>${avg}</b><span>орташа балл (${N} сұрақтан)</span></div></div>
   <div class="tw"><table class="ft"><tr><th>Аты-жөні</th><th>Нәтиже</th><th>%</th><th>Уақыт</th><th>Күні</th></tr>
-  ${rows.map(r => `<tr><td>${esc(r.s.full_name)}</td><td>${r.done ? `<b>${r.sc}/${N}</b>` : '<span class="m">тапсырмады</span>'}</td><td>${r.done ? Math.round(100 * r.sc / N) + '%' : ''}</td><td>${r.done ? tm(r.sec) : ''}</td><td>${r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''}</td></tr>`).join('')}</table></div>
+  ${rows.map(r => `<tr><td>${esc(r.s.full_name)}</td><td>${r.done ? `<b>${r.sc}/${N}</b>` : `<span class="m">${r.going ? 'бастады, аяқтамады' : 'тапсырмады'}</span>`}</td><td>${r.done ? Math.round(100 * r.sc / N) + '%' : ''}</td><td>${r.done ? tm(r.sec) : ''}</td><td>${r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''}</td></tr>`).join('')}</table></div>
   <p><button class="g" id="tcsv">Excel-ге жүктеу (CSV)</button> <button class="g" id="tpv">Тестті өзім көріп шығу</button></p></div>
   <div class="card"><h2>Сұрақтар бойынша (неше оқушы дұрыс шығарды)</h2>${TEMA.qs.map((q, i) => { const c = doneR.filter(r => temaOk(i, r.by[temaQid(i)])).length;
     return `<div class="row"><span><b>${i + 1}.</b> ${esc(q.q.length > 70 ? q.q.slice(0, 70) + '…' : q.q)}</span><b>${c}/${doneR.length}</b></div>`; }).join('')}</div>
@@ -2742,7 +2777,7 @@ async function temaTeacher() {
   $('#tpv').onclick = () => temaStart(true);
   $('#tcsv').onclick = () => {
     const head = ['Аты-жөні', 'Нәтиже (' + N + ' сұрақтан)', 'Пайыз', 'Уақыт', 'Күні'].concat(TEMA.qs.map((_, i) => (i + 1) + '-сұрақ'));
-    const lines = [head].concat(rows.map(r => [r.s.full_name, r.done ? r.sc : 'тапсырмады', r.done ? Math.round(100 * r.sc / N) + '%' : '', r.done ? tm(r.sec) : '', r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''].concat(TEMA.qs.map((_, i) => { const x = r.by[temaQid(i)]; return !r.done ? '' : temaOk(i, x) ? '+' : '−'; }))));
+    const lines = [head].concat(rows.map(r => [r.s.full_name, r.done ? r.sc : r.going ? 'бастады, аяқтамады' : 'тапсырмады', r.done ? Math.round(100 * r.sc / N) + '%' : '', r.done ? tm(r.sec) : '', r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''].concat(TEMA.qs.map((_, i) => { const x = r.by[temaQid(i)]; return !r.done ? '' : temaOk(i, x) ? '+' : '−'; }))));
     dl(TEMA.id === 'TV1' ? 'Тақырыптық тест - Векторлар.csv' : '22.12.26 тақырыптық тест - Прогрессия.csv', lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\n'));
   };
 }
