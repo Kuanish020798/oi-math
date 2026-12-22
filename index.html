@@ -1242,7 +1242,10 @@ OI.THEORY.push(
 const OI = globalThis.OI;
 OI.TOPICS.push({ id: 23, name: 'Арифметикалық прогрессия' }, { id: 24, name: 'Геометриялық прогрессия' });
 [23, 24].forEach(t => OI.bank[t] = OI.bank[t] || []);
-OI.SECTIONS.push({ id: 'prog', name: 'Прогрессия', groups: [{ name: '', topics: [23, 24] }] });
+/* 48 — «22.12.26 тақырыптық тест»: practice банкі жоқ, TEMAS ішіндегі 'TP1' тестіне сілтейді. Әдепкіде оқушыларға ЖАБЫҚ, топқа мұғалім ашады. */
+OI.TOPICS.push({ id: 48, name: '22.12.26 тақырыптық тест', test: 'TP1' }); OI.bank[48] = [];
+OI.HIDDEN_NEW = (OI.HIDDEN_NEW || []).concat([48]);
+OI.SECTIONS.push({ id: 'prog', name: 'Прогрессия', groups: [{ name: '', topics: [23, 24, 48] }] });
 const ORDER = OI.SECTIONS.flatMap(OI.secTopics);
 OI.TOPICS.sort((a, b) => (ORDER.indexOf(a.id) + 1 || 999) - (ORDER.indexOf(b.id) + 1 || 999));
 Object.assign(OI.TAGS, {
@@ -1579,6 +1582,7 @@ const emailOf = u => u + '@oimath.kz';
 const LV = { A: 'A · жеңіл', B: 'B · орташа', C: 'C · ҰБТ күрделі' };
 const PTS = { A: 1, B: 2, C: 3 };
 const TAGL = { apn: 'n-ші мүше формуласы (n − 1)', sumf: 'Қосынды формуласы', diff: 'Айырма/еселік қате', cnt: 'Мүшелер санын санау', domain: 'Түбірді шартпен тексермеу', sign: 'Таңба қатесі', formula: 'Формула қате қолданылған', calc: 'Есептеу қатесі', range: 'Мәндер жиыны', invrange: 'Кері функция мәндер облысы', compl: 'Қарама-қарсы аралық', strict: 'Жақша / шеткі нүктелер', mirror: 'Симметриялы нүкте', root: 'Түбірлер қате', table: 'Арк-мән кестесі', partial: 'Шешім бөлігі ұмытылған', arg: 'Күрделі аргумент', period: 'Период', other: 'Басқа қате', r_compl: 'Қарама-қарсы жиын', r_strict: 'Жақша / шеткі нүктелер', r_root: 'Түбір / шеткі нүкте қате', r_partial: 'Шешім бөлігі ұмытылған', r_neg: 'Таңба қате', base: 'Негіз < 1: белгі ауыспаған', dom: 'ОДЗ ескерілмеген', ext: 'Бөтен түбір', sub: 'Алмастыру қатесі' };
+const testOf = id => (OI.TOPICS.find(t => t.id === +id) || {}).test;
 const topicName = id => (OI.TOPICS.find(t => t.id === +id) || {}).name || '';
 
 /* ================= Деректер қабаты ================= */
@@ -1735,7 +1739,7 @@ let timer = null;
 function toast(msg, bad) { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3600); }
 const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message || String(e), true); } };
 
-async function loadMine() { S.att = await DB.myAttempts(); S.temaMeta = S.att.find(a => String(a.qid).endsWith('-meta')) || null; S.att = S.att.filter(a => !String(a.qid).endsWith('-meta')); S.tests = await DB.myTests(); S.asg = await DB.assignments(); S.extraMS = S.asg.some(a => isFlag(a) && S.me && a.user_id === S.me.id); S.asg = S.asg.filter(a => !isFlag(a)); try { CFG.GROUP_TOPICS = await DB.groupTopics(); } catch (e) { CFG.GROUP_TOPICS = {}; } }
+async function loadMine() { S.att = await DB.myAttempts(); S.temaMetas = S.att.filter(a => String(a.qid).endsWith('-meta')); S.att = S.att.filter(a => !String(a.qid).endsWith('-meta')); S.tests = await DB.myTests(); S.asg = await DB.assignments(); S.extraMS = S.asg.some(a => isFlag(a) && S.me && a.user_id === S.me.id); S.asg = S.asg.filter(a => !isFlag(a)); try { CFG.GROUP_TOPICS = await DB.groupTopics(); } catch (e) { CFG.GROUP_TOPICS = {}; } }
 const solved = () => new Set(S.att.filter(a => a.correct).map(a => a.qid));
 const points = () => { const m = {}; S.att.forEach(a => { if (a.correct) m[a.qid] = PTS[a.level] || 1; }); return Object.values(m).reduce((x, y) => x + y, 0); };
 function statsOf(att) {
@@ -1759,20 +1763,20 @@ const ubtPts = (p, sel) => { if (p.type === 'multi') { const err = sel.filter(i 
 const chosenStr = (p, sel) => p.type === 'multi' ? sel.slice().sort((a, b) => a - b).map(i => LET[i] + ') ' + p.options[i]).join('; ') : p.type === 'match' ? p.items.map((_, k) => LET[k] + ' → ' + (sel[k] >= 0 ? p.options[sel[k]] : '—')).join('; ') : p.options[sel];
 const selFromChosen = (p, c) => { c = String(c || ''); if (p.type === 'multi') return c ? c.split('; ').map(x => LET.indexOf(x[0])).filter(i => i >= 0) : []; return p.items.map((_, k) => p.options.indexOf(((c.split('; ')[k] || '').split(' → ')[1]) || '')); };
 const itemsHtml = p => p.type === 'match' ? `<ul class="items">${p.items.map((it, k) => `<li><b>${LET[k]})</b> ${esc(it)}</li>`).join('')}</ul><p class="m">Жауаптар: ${p.options.map((o, i) => `${i + 1}) ${esc(o)}`).join(';  ')}</p>` : p.type === 'multi' ? `<ul class="items">${p.options.map((o, i) => `<li><b>${LET[i]})</b> ${esc(o)}</li>`).join('')}</ul>` : '';
-const topicSel = (id, v) => `<select id="${id}">${OI.SECTIONS.map(s => { const ts = OI.secTopics(s).filter(t => (myTopics().includes(t) && (!isT() || typeof TS === 'undefined' || inDir(t, TS.dir || 'math'))) || t === +v); return ts.length ? `<optgroup label="${esc(s.name)}">${ts.map(t => `<option value="${t}"${t === +v ? ' selected' : ''}>${esc(topicName(t))}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`;
+const topicSel = (id, v) => `<select id="${id}">${OI.SECTIONS.map(s => { const ts = OI.secTopics(s).filter(t => !testOf(t) && (myTopics().includes(t) && (!isT() || typeof TS === 'undefined' || inDir(t, TS.dir || 'math')) || t === +v)); return ts.length ? `<optgroup label="${esc(s.name)}">${ts.map(t => `<option value="${t}"${t === +v ? ' selected' : ''}>${esc(topicName(t))}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`;
 /* Бөлімдер блоктары (теория мен практикада ортақ) */
 const visTopics = s => OI.secTopics(s).filter(t => myTopics().includes(t));
 const visSections = () => OI.SECTIONS.filter(s => visTopics(s).length);
-function sectionsHtml(open, tile) {
-  return visSections().map(s => { const on = open === s.id;
-    return `<div class="card sec${on ? ' open' : ''}"><button class="sech" data-s="${s.id}"><b>${esc(s.name)}</b><span>${visTopics(s).length} тақырып ${on ? '▲' : '▼'}</span></button>${on ? s.groups.map(g => { const ts = g.topics.filter(t => myTopics().includes(t)); return ts.length ? (g.name ? `<h3>${esc(g.name)}</h3>` : '') + `<div class="grid">${ts.map(tile).join('')}</div>` : ''; }).join('') : ''}</div>`; }).join('');
+function sectionsHtml(open, tile, keep = () => true) {
+  return visSections().filter(s => visTopics(s).some(keep)).map(s => { const on = open === s.id;
+    return `<div class="card sec${on ? ' open' : ''}"><button class="sech" data-s="${s.id}"><b>${esc(s.name)}</b><span>${visTopics(s).filter(keep).length} тақырып ${on ? '▲' : '▼'}</span></button>${on ? s.groups.map(g => { const ts = g.topics.filter(t => myTopics().includes(t) && keep(t)); return ts.length ? (g.name ? `<h3>${esc(g.name)}</h3>` : '') + `<div class="grid">${ts.map(tile).join('')}</div>` : ''; }).join('') : ''}</div>`; }).join('');
 }
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
 /* ================= Шеллы және маршрутизация ================= */
 const NAV = [['home', 'Басты'], ['theory', 'Теория'], ['formulas', 'Формулалар'], ['explain', 'Түсіндіру'], ['together', 'Бірге шығару'], ['practice', 'Практика'], ['ubt', 'ҰБТ тест'], ['mistakes', 'Қателер'], ['stats', 'Статистика']];
 function shell() {
-  const nav = NAV.filter(n => n[0] !== 'explain' || hasTrig()).concat(temaCan() ? [['tema', 'Тақырыптық тест']] : []).concat(S.me.role === 'teacher' ? [['teacher', 'Мұғалім панелі']] : []);
+  const nav = NAV.filter(n => n[0] !== 'explain' || hasTrig()).concat(temaList().length ? [['tema', 'Тақырыптық тест']] : []).concat(S.me.role === 'teacher' ? [['teacher', 'Мұғалім панелі']] : []);
   $('#app').innerHTML = `<header class="top"><div class="brand"><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#FFF8EA"/><path d="M20 14v36" stroke="#0F5C6E" stroke-width="6" stroke-linecap="round" fill="none"/><path d="M45 15L25 33l21 18" stroke="#0F5C6E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M34.7 24.3A13 13 0 0 1 34.9 41.4" stroke="#D97706" stroke-width="3.5" stroke-linecap="round" fill="none"/></svg><div><b>KUANMATH</b><span>ҰБТ-ға дайындық</span></div></div>
   <div class="who">${esc(S.me.full_name)}${S.me.role === 'teacher' ? ' · мұғалім' : ''} · <b>${points()}</b> ұпай <button class="lnk" id="out">Шығу</button></div></header>
   <nav class="nav" id="nav">${nav.map(([k, t]) => `<a href="#/${k}" data-k="${k}">${t}</a>`).join('')}</nav><main id="main"></main>`;
@@ -1859,7 +1863,7 @@ VIEWS.theory = function (args) {
   }
   const render = () => {
     main().innerHTML = `<div class="card"><h2>Теория</h2><p class="m">Бөлімді басып, ішіндегі тақырыпты таңда.</p></div>` +
-      sectionsHtml(TH_OPEN, t => `<a class="tile" href="#/theory/t/${t}"><b>${esc(topicName(t))}</b><span class="tl">${OI.THEORY.filter(x => x.topic === t).length} бөлім</span></a>`);
+      sectionsHtml(TH_OPEN, t => `<a class="tile" href="#/theory/t/${t}"><b>${esc(topicName(t))}</b><span class="tl">${OI.THEORY.filter(x => x.topic === t).length} бөлім</span></a>`, t => !testOf(t));
     $$('.sech').forEach(b => b.onclick = () => { TH_OPEN = TH_OPEN === b.dataset.s ? null : b.dataset.s; render(); });
   };
   render();
@@ -2051,7 +2055,7 @@ function practicePicker() {
   const sv = solved();
   const render = () => {
     main().innerHTML = `<div class="card"><h2>Практика</h2><p class="m">Бөлімді басып, тақырыпты таңда. Әр тақырыпта A, B, C деңгейлері бар.</p></div>` +
-      sectionsHtml(PR.sec, t => { const b = OI.bank[t] || [], n = b.length, k = b.filter(p => sv.has(p.id)).length;
+      sectionsHtml(PR.sec, t => { if (testOf(t)) return temaTile(t); const b = OI.bank[t] || [], n = b.length, k = b.filter(p => sv.has(p.id)).length;
         return `<a class="tile" href="#/practice" data-tp="${t}"><b>${esc(topicName(t))}</b><span class="tl">${n} есеп · шешілгені ${k}</span></a>`; });
     $$('.sech').forEach(b => b.onclick = () => { PR.sec = PR.sec === b.dataset.s ? null : b.dataset.s; render(); });
     $$('[data-tp]').forEach(a => a.onclick = e => { e.preventDefault(); PR.topic = +a.dataset.tp; PR.cur = null; PR.assign = null; PR.view = 'solve'; VIEWS.practice(); scrollTo(0, 0); });
@@ -2315,7 +2319,7 @@ function teacherRender() {
   const grpTxt = s => groupsOf(s).filter(Boolean).join(' + ');
   const DG = dirGroups(TS.dir), gi0 = g => CFG.GROUPS.indexOf(g);
   const students = TS.grp ? allS.filter(s => memberOf(s, TS.grp)) : allS;
-  const cols = OI.TOPICS.filter(t => inDir(t.id, TS.dir) && (!TS.grp || topicsOf(TS.grp).includes(t.id)));
+  const cols = OI.TOPICS.filter(t => !t.test && inDir(t.id, TS.dir) && (!TS.grp || topicsOf(TS.grp).includes(t.id)));
   if (TS.sel && !students.some(s => s.id === TS.sel)) TS.sel = '';
   const rows = students.map(s => {
     const a = att.filter(x => x.user_id === s.id), st = statsOf(a), ts = tests.filter(x => x.user_id === s.id), lt = ts[ts.length - 1];
@@ -2499,8 +2503,8 @@ function calcVisible(on) { ensureCalc(); $('#calcFab').hidden = !on; if (!on) $(
    Векторлар және координаталар жүйесі · ҰБТ-1 тобына · 20 сұрақ (1–15 жеке, 16–20 контекстік).
    Әр есептің жауабы Python-мен тәуелсіз тексерілді. Нәтиже attempts кестесіне qid = 'TV1-1'…'TV1-20' болып,
    уақыты мен балы 'TV1-meta' жолына жазылады. Оқушы бір рет қана тапсырады; шығып кетсе, сол жерден жалғастырады. */
-const TEMA = {
-  id: 'TV1', title: 'Векторлар және координаталар жүйесі', grp: 'ҰБТ-1', minutes: 60,
+const TEMAS = [{
+  id: 'TV1', title: 'Векторлар және координаталар жүйесі', grp: 'ҰБТ-1', minutes: 60, free: [6], ctxAbout: 'координаталар жүйесіндегі үшбұрыш',
   ctx: 'Жазықтықта A(1; 2), B(4; 6), C(5; −1) нүктелері берілген. Олар ABC үшбұрышының төбелері. 16–20 сұрақтар осы үшбұрышқа арналған.',
   qs: [
     { t: 25, q: 'A(−3; 4; 2) және B(1; −2; 5) нүктелері берілген. AB⃗ векторының координаталарын табыңыз.', o: ['(−4; 6; −3)', '(4; −6; 3)', '(−2; 2; 7)', '(−1; 1; 3,5)'], a: 1, g: ['vsub', null, 'vsub', 'vmid'] },
@@ -2524,13 +2528,57 @@ const TEMA = {
     { t: 35, c: 1, q: 'ABC үшбұрышының ауданын табыңыз.', o: ['12,5', '25', '10', '6,25'], a: 0, g: [null, 'vcalc', 'vcalc', 'vcalc'] },
     { t: 34, c: 1, q: 'ABC үшбұрышына сырттай сызылған шеңбердің центрін табыңыз.', o: ['(10/3; 7/3)', '(2,5; 4)', '(3; 4)', '(4,5; 2,5)'], a: 3, g: ['vmid', 'vmid', 'vmid', null] }
   ]
-};
+},
+/* «22.12.26 тақырыптық тест» (Прогрессия): 25 сұрақ (1–20 жеке, 21–25 бір контекст). ҰТО спецификациясы бойынша A 12, B 8, C 5.
+   Әр жауап Python-мен мүшелеп құру / толық іріктеу арқылы тәуелсіз тексерілді. s — шешуі, тек мұғалімге көрсетіледі. */
+{
+  id: 'TP1', topic: 48, title: '22.12.26 тақырыптық тест: арифметикалық және геометриялық прогрессия', minutes: 60, ctxAbout: 'екі оқушының есеп шығару жоспары',
+  ctx: 'Екі оқушы ҰБТ-ға дайындалу үшін 6 апталық жоспар құрды. Арман бірінші аптада 20 есеп шығарып, әр келесі аптада алдыңғы аптадан 15 есеп артық шығарады. Дана бірінші аптада 5 есеп шығарып, әр келесі аптада алдыңғы аптадан 2 есе көп есеп шығарады.',
+  qs: [
+    { t: 48, l: "A", q: "Арифметикалық прогрессияда a₁ = −√3, d = 2 + √3. a₅ мүшесін табыңыз.", o: ["10 + 4√3", "8 + 5√3", "8 + 3√3", "8 + 4√3"], a: 2, g: ["apn", "sign", null, "calc"], s: "a₅ = a₁ + 4d = −√3 + 8 + 4√3 = 8 + 3√3." },
+    { t: 48, l: "A", q: "Арифметикалық прогрессияда a₁ = −4, d = 6. Прогрессияның n-ші мүшесінің формуласын табыңыз.", o: ["aₙ = 6n − 4", "aₙ = 6n − 10", "aₙ = −4n + 6", "aₙ = 6n + 2"], a: 1, g: ["apn", null, "formula", "sign"], s: "aₙ = −4 + 6(n − 1) = 6n − 10." },
+    { t: 48, l: "A", q: "75; 30; 12; … геометриялық прогрессиясының еселігін табыңыз.", o: ["2/5", "5/2", "−45", "3/5"], a: 0, g: [null, "diff", "formula", "calc"], s: "q = b₂ : b₁ = 30 : 75 = 2/5 (12 : 30 = 2/5)." },
+    { t: 48, l: "A", q: "Геометриялық прогрессия b₁ = 5, bₙ₊₁ = −2bₙ шарттарымен берілген. b₆ мүшесін табыңыз.", o: ["160", "320", "80", "−160"], a: 3, g: ["sign", "apn", "apn", null], s: "q = −2; b₆ = b₁·q⁵ = 5·(−32) = −160." },
+    { t: 48, l: "A", q: "Арифметикалық прогрессияда a₃ + a₉ = 34. a₆ мүшесін табыңыз.", o: ["34", "17", "12", "68"], a: 1, g: ["formula", null, "calc", "formula"], s: "3 + 9 = 6 + 6 ⇒ a₃ + a₉ = 2a₆ ⇒ a₆ = 17." },
+    { t: 48, l: "A", q: "Арифметикалық прогрессияның айырмасы d = 4, ал алғашқы 20 мүшесінің қосындысы 700-ге тең. Бірінші мүшесін табыңыз.", o: ["3", "−5", "−3", "35"], a: 2, g: ["sign", "apn", null, "formula"], s: "S₂₀ = (2a₁ + 19·4)·10 = 700 ⇒ 2a₁ + 76 = 70 ⇒ a₁ = −3." },
+    { t: 48, l: "A", q: "3 және 1/4 сандарының арасына оң x санын қойғанда, 3; x; 1/4 сандары геометриялық прогрессия құрайды. x-ті табыңыз.", o: ["√3/2", "13/8", "3/4", "√3/4"], a: 0, g: [null, "formula", "root", "root"], s: "x² = 3·(1/4) = 3/4, x > 0 ⇒ x = √3/2." },
+    { t: 48, l: "A", q: "bₙ = 8·(1/5)ⁿ формуласымен берілген шексіз кемімелі геометриялық прогрессияның қосындысын табыңыз.", o: ["10", "4/3", "8/5", "2"], a: 3, g: ["apn", "sign", "formula", null], s: "b₁ = 8/5, q = 1/5; S = b₁/(1 − q) = (8/5) : (4/5) = 2." },
+    { t: 48, l: "A", q: "160; 80; 40; … геометриялық прогрессиясының алғашқы 5 мүшесінің қосындысын табыңыз.", o: ["320", "310", "315", "300"], a: 1, g: ["sumf", null, "cnt", "cnt"], s: "q = 1/2; S₅ = 160 + 80 + 40 + 20 + 10 = 310." },
+    { t: 48, l: "A", q: "Арифметикалық прогрессияда a₁ = −5, d = 9. 211 саны осы прогрессияның нешінші мүшесі?", o: ["25", "24", "26", "23"], a: 0, g: [null, "cnt", "cnt", "cnt"], s: "−5 + 9(n − 1) = 211 ⇒ n − 1 = 24 ⇒ n = 25." },
+    { t: 48, l: "B", q: "−17,2; −15,8; … арифметикалық прогрессиясының бірінші оң мүшесін табыңыз.", o: ["2,4", "1,4", "1", "0,4"], a: 2, g: ["cnt", "formula", null, "calc"], s: "d = 1,4; −17,2 + 1,4(n − 1) > 0 ⇒ n − 1 > 12,28… ⇒ n = 14; a₁₄ = −17,2 + 18,2 = 1." },
+    { t: 48, l: "B", q: "Өспелі геометриялық прогрессияда b₃ = 12, b₅ = 108. b₆ мүшесін табыңыз.", o: ["972", "156", "−324", "324"], a: 3, g: ["apn", "formula", "sign", null], s: "q² = 108 : 12 = 9; прогрессия өспелі, сондықтан q = 3; b₆ = 108·3 = 324." },
+    { t: 48, l: "B", q: "Арифметикалық прогрессияда d = 3, a₄ + a₅ + a₆ + a₇ + a₈ + a₉ = 117. Бірінші мүшесін табыңыз.", o: ["3", "12", "6", "0"], a: 0, g: [null, "formula", "calc", "apn"], s: "a₄ + … + a₉ = 6a₁ + (3 + 4 + 5 + 6 + 7 + 8)·d = 6a₁ + 99 = 117 ⇒ a₁ = 3." },
+    { t: 48, l: "B", q: "Геометриялық прогрессияда b₃ − b₁ = 12, b₄ − b₂ = 24. Алғашқы 5 мүшесінің қосындысын табыңыз.", o: ["60", "124", "64", "128"], a: 1, g: ["cnt", null, "formula", "sumf"], s: "b₄ − b₂ = q(b₃ − b₁) ⇒ q = 2; b₁(q² − 1) = 3b₁ = 12 ⇒ b₁ = 4; S₅ = 4(2⁵ − 1) = 124." },
+    { t: 48, l: "B", q: "Шексіз кемімелі геометриялық прогрессияның қосындысы оның бірінші мүшесінен 1,5 есе үлкен. b₅ : b₃ қатынасын табыңыз.", o: ["1/3", "4/9", "1/9", "2/3"], a: 2, g: ["apn", "calc", null, "calc"], s: "b₁/(1 − q) = 1,5b₁ ⇒ 1 − q = 2/3 ⇒ q = 1/3; b₅ : b₃ = q² = 1/9." },
+    { t: 48, l: "B", q: "1 + 4 + 7 + … + x = 176 теңдігінің сол жағындағы қосылғыштар арифметикалық прогрессия құрайды. x-ті табыңыз.", o: ["11", "34", "28", "31"], a: 3, g: ["cnt", "apn", "cnt", null], s: "d = 3; Sₙ = n(3n − 1)/2 = 176 ⇒ 3n² − n − 352 = 0 ⇒ n = 11; x = 1 + 3·10 = 31." },
+    { t: 48, l: "C", q: "Арифметикалық прогрессияның бірінші мүшесі 4-ке, алғашқы үш мүшесінің қосындысы 21-ге, ал соңғы үш мүшесінің қосындысы 75-ке тең. Прогрессияда неше мүше бар?", o: ["8", "9", "10", "7"], a: 1, g: ["cnt", null, "cnt", "cnt"], s: "3a₂ = 21 ⇒ a₂ = 7, d = 3; 3aₙ₋₁ = 75 ⇒ aₙ₋₁ = 25; 4 + 3(n − 2) = 25 ⇒ n = 9." },
+    { t: 48, l: "C", q: "Шексіз кемімелі геометриялық прогрессияның қосындысы 54-ке, ал алғашқы үш мүшесінің қосындысы 52-ге тең. Бірінші мүшесін табыңыз.", o: ["36", "18", "12", "27"], a: 0, g: [null, "calc", "formula", "calc"], s: "S₃ = S(1 − q³) ⇒ 1 − q³ = 52/54 ⇒ q³ = 1/27, q = 1/3; b₁ = 54·(1 − 1/3) = 36." },
+    { t: 48, l: "C", q: "Өспелі арифметикалық прогрессия құрайтын үш санның қосындысы 21-ге тең. Осы сандарға ретімен 2; 3; 9 сандарын қосса, геометриялық прогрессия шығады. Бастапқы сандардың ең үлкенін табыңыз.", o: ["3", "20", "11", "18"], a: 2, g: ["partial", "partial", null, "domain"], s: "Сандар: 7 − d; 7; 7 + d (d > 0). 10² = (9 − d)(16 + d) ⇒ d² + 7d − 44 = 0 ⇒ d = 4 (d = −11 жарамайды). Сандар 3; 7; 11, тексеру: 5; 10; 20." },
+    { t: 48, l: "C", q: "Айырмасы нөлге тең емес арифметикалық прогрессияның бірінші, төртінші және он үшінші мүшелері осы ретпен геометриялық прогрессия құрайды. Геометриялық прогрессияның еселігін табыңыз.", o: ["2", "1,5", "4", "3"], a: 3, g: ["calc", "calc", "formula", null], s: "(a₁ + 3d)² = a₁(a₁ + 12d) ⇒ 9d² = 6a₁d ⇒ 3d = 2a₁; q = (a₁ + 3d) : a₁ = 3." },
+    { t: 48, l: "A", c: 1, q: "Арман 6-аптада неше есеп шығарады?", o: ["95", "110", "80", "90"], a: 0, g: [null, "apn", "apn", "calc"], s: "a₆ = 20 + 15·5 = 95." },
+    { t: 48, l: "A", c: 1, q: "Дана 6 аптада барлығы неше есеп шығарады?", o: ["160", "320", "155", "315"], a: 3, g: ["formula", "sumf", "cnt", null], s: "S₆ = 5(2⁶ − 1)/(2 − 1) = 5·63 = 315." },
+    { t: 48, l: "B", c: 1, q: "Нешінші аптада Арман мен Дананың сол аптада шығарған есептерінің саны бірдей болады?", o: ["3-аптада", "5-аптада", "4-аптада", "6-аптада"], a: 1, g: ["calc", null, "calc", "calc"], s: "Арман: 20; 35; 50; 65; 80; 95. Дана: 5; 10; 20; 40; 80; 160. 5-аптада екеуі де 80 есеп шығарады." },
+    { t: 48, l: "B", c: 1, q: "6 аптаның қорытындысы бойынша кім есепті көп шығарады және қанша есепке артық?", o: ["Дана, 65 есепке", "Дана, 30 есепке", "Арман, 30 есепке", "Арман, 45 есепке"], a: 2, g: ["formula", "sign", null, "calc"], s: "Арман: S₆ = (20 + 95)·6/2 = 345. Дана: S₆ = 315. 345 − 315 = 30." },
+    { t: 48, l: "C", c: 1, q: "Арман осы ретпен 6 аптадан кейін де жалғастырса, оның басынан бері шығарған есептерінің жалпы саны нешінші аптада алғаш рет 500-ден асады?", o: ["7-аптада", "9-аптада", "34-аптада", "8-аптада"], a: 3, g: ["cnt", "cnt", "formula", null], s: "Sₙ = n(15n + 25)/2. S₇ = 455 < 500, S₈ = 580 > 500. Демек, 8-аптада." }
+  ]
+}];
+let TEMA = TEMAS[0];
+const temaUse = id => { const t = TEMAS.find(x => x.id === id); if (t && t !== TEMA) { TEMA = t; TM = null; } return !!t; };
+/* Кімге ашық: topic берілсе — тақырыбы ашылған топтарға, әйтпесе grp тобына */
+const temaOpen = T => isT() || (T.topic ? myTopics().includes(T.topic) : !!S.me && S.me.class === T.grp);
+const temaList = () => TEMAS.filter(temaOpen);
+const temaGrps = T => T.topic ? CFG.GROUPS.filter(g => topicsOf(g).includes(T.topic)) : [T.grp];
+const temaN = () => TEMA.qs.length, temaPr = () => TEMA.qs.filter(q => !q.c).length;
+const temaInfo = T => `${T.qs.length} сұрақ · ${T.minutes} мин · бір рет қана`;
+const temaSt = T => { const k = 'oi_tema_' + T.id + '_' + S.me.id; return S.att.some(a => String(a.qid).startsWith(T.id + '-')) || LS.get(k + '_done', null) ? 'Нәтижесі' : LS.get(k, null) ? 'Жалғастыру' : 'Бастау'; };
+const temaTile = t => { const T = TEMAS.find(x => x.id === testOf(t)); return `<a class="tile" href="#/tema/${T.id}"><b>${esc(topicName(t))}</b><span class="tl">${temaInfo(T)}${isT() ? '' : ' · ' + temaSt(T)}</span></a>`; };
 const temaQid = i => TEMA.id + '-' + (i + 1);
 /* 7-сұрақтың бастапқы нұсқасында дұрыс жауап (32) жоқ еді: мұғалімнің шешімімен 7-сұрақ БАРЛЫҚ оқушыға автоматты дұрыс саналады */
-const temaOk = (i, x) => !!x && (i === 6 || x.chosen === TEMA.qs[i].o[TEMA.qs[i].a]);
+const temaOk = (i, x) => !!x && ((TEMA.free || []).includes(i) || x.chosen === TEMA.qs[i].o[TEMA.qs[i].a]);
 const temaMine = att => att.filter(a => String(a.qid).startsWith(TEMA.id + '-') && !String(a.qid).endsWith('-meta'));
+const temaMeta = () => (S.temaMetas || []).find(a => a.qid === TEMA.id + '-meta') || null;
 const temaKey = () => 'oi_tema_' + TEMA.id + '_' + (S.me && S.me.id);
-const temaCan = () => isT() || (S.me && S.me.class === TEMA.grp);
+const temaCan = () => temaOpen(TEMA);
 let TM = null; /* { ans, cur, t0, preview } */
 function temaCss() {
   if ($('#temaCss')) return;
@@ -2550,6 +2598,11 @@ async function temaFlush() {
   const p = LS.get(temaKey() + '_pending', null);
   if (!p || DB.mode !== 'supabase') return true;
   try { await temaSend(p); LS.set(temaKey() + '_pending', null); return true; } catch (e) { return false; }
+}
+/* Интернет болмай жіберілмей қалған нәтижелерді (кез келген тесттің) басты бет ашылғанда қайта жібереміз */
+async function temaFlushAll() {
+  if (DB.mode !== 'supabase') return;
+  for (const T of TEMAS) { const k = 'oi_tema_' + T.id + '_' + S.me.id + '_pending', p = LS.get(k, null); if (!p) continue; try { await temaSend(p); LS.set(k, null); } catch (e) { } }
 }
 /* Растау терезесі бет ішінде: кейбір қолданбалардың ішкі браузерінде (WhatsApp, Telegram, Instagram) confirm() шықпайды не бірден «жоқ» қайтарады */
 function temaAsk(msg, okText, cb) {
@@ -2573,7 +2626,7 @@ function temaFinish() {
   LS.set(temaKey() + '_pending', recs); LS.set(temaKey() + '_done', recs); LS.set(temaKey(), null); TM = null;
   const now = new Date().toISOString();
   S.att = S.att.concat(recs.filter(r => !r.qid.endsWith('-meta')).map(r => ({ ...r, id: uid(), user_id: S.me.id, created_at: now })));
-  S.temaMeta = recs[recs.length - 1];
+  S.temaMetas = (S.temaMetas || []).concat([recs[recs.length - 1]]);
   temaResult(recs, false);
   temaFlush().then(ok => { if (!ok) toast('Интернет әлсіз: нәтиже осы құрылғыда сақталды, келесі кіргенде мұғалімге автоматты жіберіледі.', true); else toast('Нәтиже мұғалімге жіберілді ✓'); });
 }
@@ -2581,7 +2634,7 @@ function temaResult(recs, preview) {
   const qs = recs.filter(r => !String(r.qid).endsWith('-meta'));
   const byQ = {}; qs.forEach(r => byQ[r.qid] = r);
   const score = TEMA.qs.filter((_, i) => temaOk(i, byQ[temaQid(i)])).length;
-  const meta = recs.find(r => String(r.qid).endsWith('-meta')) || S.temaMeta;
+  const meta = recs.find(r => String(r.qid).endsWith('-meta')) || temaMeta();
   const sec = meta ? +String(meta.chosen).split('|')[1] : 0;
   main().innerHTML = `<div class="card hero"><h1>${preview ? 'Алдын ала қарау (сақталмайды)' : 'Тест аяқталды'}</h1><div class="big">${score} / ${TEMA.qs.length}</div><p>${Math.round(100 * score / TEMA.qs.length)}%${sec ? ` · уақыты ${Math.floor(sec / 60)} мин ${sec % 60} сек` : ''}</p>${preview ? '' : '<p class="m">Нәтиже мұғалімге жіберілді. Тестті қайта тапсыруға болмайды. Қателерді сабақта бірге талдаймыз.</p>'}</div>
   <div class="card"><h2>Сұрақтар бойынша</h2><div class="tgrid">${TEMA.qs.map((_, i) => { const r = byQ[temaQid(i)]; return `<button data-rv="${i}" class="${temaOk(i, r) ? 'ok' : 'no'}">${i + 1}</button>`; }).join('')}</div>
@@ -2599,7 +2652,7 @@ function temaReview(recs, i) {
   <div class="card"><div class="meta">${i + 1}-сұрақ${q.c ? ' · контекстік тапсырма' : ''}</div>
   ${q.c ? `<div class="tctx">${esc(TEMA.ctx)}</div>` : ''}<p>${esc(q.q)}</p>
   <div class="opts">${q.o.map((o, j) => `<button class="opt${ch === j ? ' on' : ''}" disabled style="opacity:1"><span class="ltr">${'ABCD'[j]}</span><span class="ot">${esc(o)}</span></button>`).join('')}</div>
-  <p>${i === 6 ? '<b>✓ Бұл сұрақ барлығына дұрыс деп есептелді.</b>' : r && r.chosen !== '—' ? `Сенің жауабың: <b>${esc(r.chosen)}</b> — ${ok ? '<b style="color:#2E7D32">дұрыс ✓</b>' : '<b style="color:#C62828">қате ✗</b>'}` : '<b style="color:#C62828">Жауап берілмеген</b>'}</p>
+  <p>${(TEMA.free || []).includes(i) ? '<b>✓ Бұл сұрақ барлығына дұрыс деп есептелді.</b>' : r && r.chosen !== '—' ? `Сенің жауабың: <b>${esc(r.chosen)}</b> — ${ok ? '<b style="color:#2E7D32">дұрыс ✓</b>' : '<b style="color:#C62828">қате ✗</b>'}` : '<b style="color:#C62828">Жауап берілмеген</b>'}</p>
   <div class="tnav"><button class="g" data-rv="${i - 1}"${i === 0 ? ' disabled' : ''}>← Алдыңғы</button><button class="g" data-rv="${i + 1}"${i === n - 1 ? ' disabled' : ''}>Келесі →</button></div></div>
   <button class="g" id="rvb">← Нәтижеге қайту</button>`;
   $$('[data-rv]').forEach(b => b.onclick = () => { temaReview(recs, +b.dataset.rv); });
@@ -2633,18 +2686,24 @@ function temaStart(preview) {
   if (Date.now() - TM.t0 >= TEMA.minutes * 60000) return temaFinish();
   temaRender();
 }
-VIEWS.tema = async function () {
+VIEWS.tema = async function (args) {
   temaCss();
+  const open = temaList(), want = args && args[0];
+  if (!want && open.length > 1) {
+    main().innerHTML = '<div class="card"><h2>Тақырыптық тесттер</h2>' + open.slice().reverse().map(T => `<div class="row"><div><b>${esc(T.title)}</b><br><span class="m">${temaInfo(T)}</span></div><a class="btn" href="#/tema/${T.id}">${isT() ? 'Ашу' : temaSt(T)}</a></div>`).join('') + '</div>';
+    return;
+  }
+  temaUse(want || (open[0] || TEMA).id);
   if (!temaCan()) { main().innerHTML = '<div class="card"><p>Бұл тест сенің тобыңа арналмаған.</p></div>'; return; }
   if (isT()) return temaTeacher();
   await temaFlush();
   const done = temaMine(S.att);
   const local = LS.get(temaKey() + '_done', null);
-  if (done.length || local) return temaResult(done.length ? done.concat(S.temaMeta ? [S.temaMeta] : []) : local, false);
+  if (done.length || local) return temaResult(done.length ? done.concat(temaMeta() ? [temaMeta()] : []) : local, false);
   const saved = LS.get(temaKey(), null);
   if (saved && saved.ans) return temaStart(false);
-  main().innerHTML = `<div class="card"><h2>Тақырыптық тест: ${esc(TEMA.title)}</h2>
-  <p>20 сұрақ ҰБТ форматында: 1–15 — жеке есептер, 16–20 — бір контекстке (координаталар жүйесіндегі үшбұрыш) арналған тапсырмалар. Әр сұрақта бір дұрыс жауап.</p>
+  main().innerHTML = `<div class="card"><h2>${TEMA.id === 'TV1' ? 'Тақырыптық тест: ' : ''}${esc(TEMA.title)}</h2>
+  <p>${temaN()} сұрақ ҰБТ форматында: 1–${temaPr()} — жеке есептер, ${temaPr() + 1}–${temaN()} — бір контекстке (${esc(TEMA.ctxAbout)}) арналған тапсырмалар. Әр сұрақта бір дұрыс жауап.</p>
   <p>Уақыты — <b>${TEMA.minutes} минут</b>. Тестті <b>бір рет қана</b> тапсыруға болады. Беттен шығып кетсең, қайта кіргенде сол сұрақтан жалғасады (уақыт тоқтамайды).</p>
   <p>Нәтиже «Тестті аяқтау» батырмасын басқаннан кейін ғана шығады және мұғалімге автоматты жіберіледі.</p>
   <button class="pri" id="ts">Тестті бастау</button></div>`;
@@ -2653,8 +2712,8 @@ VIEWS.tema = async function () {
 async function temaTeacher() {
   main().innerHTML = '<div class="card"><p>Жүктелуде…</p></div>';
   const [pr, att] = await Promise.all([DB.profiles(), DB.allAttempts()]);
-  const studs = pr.filter(p => p.role !== 'teacher' && p.class === TEMA.grp);
-  const mine = att.filter(a => String(a.qid).startsWith(TEMA.id + '-'));
+  const mine = att.filter(a => String(a.qid).startsWith(TEMA.id + '-')), gs = temaGrps(TEMA), did = new Set(mine.map(a => a.user_id)), N = temaN();
+  const studs = pr.filter(p => p.role !== 'teacher' && (gs.includes(p.class) || did.has(p.id)));
   const rows = studs.map(s => {
     const a = mine.filter(x => x.user_id === s.id), qa = a.filter(x => !String(x.qid).endsWith('-meta')), meta = a.find(x => String(x.qid).endsWith('-meta'));
     const by = {}; qa.forEach(x => { if (!by[x.qid]) by[x.qid] = x; });
@@ -2663,30 +2722,40 @@ async function temaTeacher() {
   }).sort((x, y) => (y.done - x.done) || (y.sc - x.sc) || x.s.full_name.localeCompare(y.s.full_name));
   const doneR = rows.filter(r => r.done), avg = doneR.length ? Math.round(10 * doneR.reduce((x, r) => x + r.sc, 0) / doneR.length) / 10 : 0;
   const tm = s => s ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '—';
-  main().innerHTML = `<div class="card"><h2>Тақырыптық тест: ${esc(TEMA.title)}</h2><p class="m">Тек ${esc(TEMA.grp)} тобына ашық · 20 сұрақ · ${TEMA.minutes} мин · бір рет қана</p>
-  <div class="kpis"><div><b>${doneR.length}/${studs.length}</b><span>тапсырды</span></div><div><b>${avg}</b><span>орташа балл (20-дан)</span></div></div>
+  main().innerHTML = `<div class="card"><h2>${TEMA.id === 'TV1' ? 'Тақырыптық тест: ' : ''}${esc(TEMA.title)}</h2><p class="m">${gs.length ? 'Ашық топтар: <b>' + gs.map(esc).join(', ') + '</b>' : '<b>Әзір ешбір топқа ашылмаған</b>'} · ${temaInfo(TEMA)}</p>
+  ${TEMA.topic ? `<div class="actions">${dirGroups('math').map((g, k) => `<button class="${gs.includes(g) ? 'g' : ''}" data-tg="${k}">${esc(g)}: ${gs.includes(g) ? 'жабу' : 'тестті ашу'}</button>`).join('')}</div>` : ''}
+  <div class="kpis"><div><b>${doneR.length}/${studs.length}</b><span>тапсырды</span></div><div><b>${avg}</b><span>орташа балл (${N} сұрақтан)</span></div></div>
   <div class="tw"><table class="ft"><tr><th>Аты-жөні</th><th>Нәтиже</th><th>%</th><th>Уақыт</th><th>Күні</th></tr>
-  ${rows.map(r => `<tr><td>${esc(r.s.full_name)}</td><td>${r.done ? `<b>${r.sc}/20</b>` : '<span class="m">тапсырмады</span>'}</td><td>${r.done ? Math.round(5 * r.sc) + '%' : ''}</td><td>${r.done ? tm(r.sec) : ''}</td><td>${r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''}</td></tr>`).join('')}</table></div>
+  ${rows.map(r => `<tr><td>${esc(r.s.full_name)}</td><td>${r.done ? `<b>${r.sc}/${N}</b>` : '<span class="m">тапсырмады</span>'}</td><td>${r.done ? Math.round(100 * r.sc / N) + '%' : ''}</td><td>${r.done ? tm(r.sec) : ''}</td><td>${r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''}</td></tr>`).join('')}</table></div>
   <p><button class="g" id="tcsv">Excel-ге жүктеу (CSV)</button> <button class="g" id="tpv">Тестті өзім көріп шығу</button></p></div>
   <div class="card"><h2>Сұрақтар бойынша (неше оқушы дұрыс шығарды)</h2>${TEMA.qs.map((q, i) => { const c = doneR.filter(r => temaOk(i, r.by[temaQid(i)])).length;
     return `<div class="row"><span><b>${i + 1}.</b> ${esc(q.q.length > 70 ? q.q.slice(0, 70) + '…' : q.q)}</span><b>${c}/${doneR.length}</b></div>`; }).join('')}</div>
-  <div class="card"><h2>Оқушылардың жауаптары</h2>${doneR.map(r => `<details><summary>${esc(r.s.full_name)} — ${r.sc}/20</summary>${TEMA.qs.map((q, i) => { const x = r.by[temaQid(i)]; return `<p>${i + 1}. ${temaOk(i, x) ? '✓' : '✗'} ${esc(x ? x.chosen : '—')}${temaOk(i, x) ? '' : ` <span class="m">(дұрысы: ${esc(q.o[q.a])})</span>`}</p>`; }).join('')}</details>`).join('') || '<p class="m">Әзір ешкім тапсырған жоқ.</p>'}</div>`;
+  <div class="card"><h2>Оқушылардың жауаптары</h2>${doneR.map(r => `<details><summary>${esc(r.s.full_name)} — ${r.sc}/${N}</summary>${TEMA.qs.map((q, i) => { const x = r.by[temaQid(i)]; return `<p>${i + 1}. ${temaOk(i, x) ? '✓' : '✗'} ${esc(x ? x.chosen : '—')}${temaOk(i, x) ? '' : ` <span class="m">(дұрысы: ${esc(q.o[q.a])})</span>`}</p>`; }).join('')}</details>`).join('') || '<p class="m">Әзір ешкім тапсырған жоқ.</p>'}</div>
+  ${TEMA.qs[0].s ? `<div class="card"><details><summary><b>Жауаптары мен шешуі (тек мұғалімге)</b></summary><div class="tctx" style="margin-top:10px">${esc(TEMA.ctx)}</div>${TEMA.qs.map((q, i) => `<p><b>${i + 1}.</b> ${esc(q.q)}<br><b>${'ABCD'[q.a]}) ${esc(q.o[q.a])}</b><br><span class="m">${esc(q.s)}</span></p>`).join('')}</details></div>` : ''}`;
+  $$('[data-tg]').forEach(b => b.onclick = guard(async () => {
+    const g = dirGroups('math')[+b.dataset.tg], on = topicsOf(g).includes(TEMA.topic);
+    b.disabled = true;
+    try { CFG.GROUP_TOPICS = await DB.groupTopics(); } catch (e) { b.disabled = false; throw e; }
+    const ids = topicsOf(g).filter(t => t !== TEMA.topic).concat(on ? [] : [TEMA.topic]);
+    await DB.setGroupTopics(g, ids); CFG.GROUP_TOPICS[g] = ids; toast(g + (on ? ': тест жабылды.' : ': тест ашылды.')); temaTeacher();
+  }));
   $('#tpv').onclick = () => temaStart(true);
   $('#tcsv').onclick = () => {
-    const head = ['Аты-жөні', 'Нәтиже (20-дан)', 'Пайыз', 'Уақыт', 'Күні'].concat(TEMA.qs.map((_, i) => (i + 1) + '-сұрақ'));
-    const lines = [head].concat(rows.map(r => [r.s.full_name, r.done ? r.sc : 'тапсырмады', r.done ? 5 * r.sc + '%' : '', r.done ? tm(r.sec) : '', r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''].concat(TEMA.qs.map((_, i) => { const x = r.by[temaQid(i)]; return !r.done ? '' : temaOk(i, x) ? '+' : '−'; }))));
-    dl('Тақырыптық тест - Векторлар.csv', lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\n'));
+    const head = ['Аты-жөні', 'Нәтиже (' + N + ' сұрақтан)', 'Пайыз', 'Уақыт', 'Күні'].concat(TEMA.qs.map((_, i) => (i + 1) + '-сұрақ'));
+    const lines = [head].concat(rows.map(r => [r.s.full_name, r.done ? r.sc : 'тапсырмады', r.done ? Math.round(100 * r.sc / N) + '%' : '', r.done ? tm(r.sec) : '', r.at ? new Date(r.at).toLocaleString('kk-KZ') : ''].concat(TEMA.qs.map((_, i) => { const x = r.by[temaQid(i)]; return !r.done ? '' : temaOk(i, x) ? '+' : '−'; }))));
+    dl(TEMA.id === 'TV1' ? 'Тақырыптық тест - Векторлар.csv' : '22.12.26 тақырыптық тест - Прогрессия.csv', lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\n'));
   };
 }
 
-/* Басты бетте ҰБТ-1 оқушыларына тақырыптық тест туралы карточка */
+/* Басты бетте оқушыларға тақырыптық тест туралы карточка */
 const homeBase = VIEWS.home;
 VIEWS.home = async function () {
   await homeBase();
-  if (isT() || !temaCan()) return;
-  const done = temaMine(S.att).length || LS.get(temaKey() + '_done', null), going = LS.get(temaKey(), null);
+  const open = isT() ? [] : temaList();
+  temaFlushAll();
+  if (!open.length) return;
   const c = document.createElement('div'); c.className = 'card';
-  c.innerHTML = `<h2>Тақырыптық тест</h2><div class="row"><div><b>${esc(TEMA.title)}</b><br><span class="m">20 сұрақ · ${TEMA.minutes} мин · бір рет қана</span></div><a class="btn" href="#/tema">${done ? 'Нәтижесі' : going ? 'Жалғастыру' : 'Бастау'}</a></div>`;
+  c.innerHTML = '<h2>Тақырыптық тест</h2>' + open.slice().reverse().map(T => `<div class="row"><div><b>${esc(T.title)}</b><br><span class="m">${temaInfo(T)}</span></div><a class="btn" href="#/tema/${T.id}">${temaSt(T)}</a></div>`).join('');
   const h = $('.card.hero'); if (h) h.after(c);
 };
 
