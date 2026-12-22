@@ -1734,10 +1734,10 @@ const SB = {
     const first = (await r0.json().catch(() => null)) || [];
     const tot = +(((r0.headers.get('content-range') || '').split('/')[1]) || 0);
     if (first.length < 1000 || !(tot > 1000)) { if (first.length < 1000) return first; let out = first, from = 1000; for (; ;) { const r = await this.rest(path, { range: [from, from + 999] }) || []; out = out.concat(r); if (r.length < 1000) break; from += 1000; } return out; }
-    const jobs = []; for (let from = 1000; from < tot; from += 1000) jobs.push(this.rest(path, { range: [from, from + 999] }));
+    /* Соңғы бет те қатар сұралады: жүктеу кезінде жаңа жол қосылса да жоғалмайды */
+    const jobs = []; for (let from = 1000; from <= tot; from += 1000) jobs.push(this.rest(path, { range: [from, from + 999] }));
     const rest = await Promise.all(jobs); let out = first.concat(...rest.map(x => x || []));
-    /* Жүктеу кезінде жаңа жол қосылса — соңғы бетті тағы тексереміз */
-    for (let from = Math.ceil(tot / 1000) * 1000; ; from += 1000) { const r = await this.rest(path, { range: [from, from + 999] }) || []; out = out.concat(r); if (r.length < 1000) break; }
+    for (let from = jobs.length * 1000 + 1000; (rest[rest.length - 1] || []).length === 1000; from += 1000) { const r = await this.rest(path, { range: [from, from + 999] }) || []; rest.push(r); out = out.concat(r); }
     const seen = new Set(); return out.filter(x => !x || !x.id || (seen.has(x.id) ? false : seen.add(x.id)));
   },
   async profile() { const r = await this.rest('profiles?select=*&id=eq.' + this.uid); return r && r[0]; },
