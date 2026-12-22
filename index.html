@@ -98,6 +98,7 @@ td.lo{background:var(--nob)}td.mid{background:var(--warn)}td.hi{background:var(-
 .sec h3{margin:14px 0 8px}.sec .grid{margin-top:10px}.tile .tl{display:block;font-size:13px;color:var(--m);margin-top:3px}
 .chk{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:15px}.chk input{width:22px;height:22px;flex:none;margin:0}
 .fr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .12em;font-size:.92em;line-height:1.15}.fr>.fn{padding:0 .15em}.fr>.fn,.fr>.fd{align-self:stretch;text-align:center}.fr>.fd{padding:0 .15em;border-top:1.3px solid currentColor}.frw{white-space:nowrap}.fr .fr{font-size:.95em}
+.fgrp{margin-top:6px}.fgrp+.fgrp{border-top:1px dashed rgba(15,92,110,.25);padding-top:4px}
 </style></head>
 <body><div id="app"></div>
 <!-- ============ БАПТАУ ============
@@ -1825,7 +1826,7 @@ const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 /* ================= Шеллы және маршрутизация ================= */
 const NAV = [['home', 'Басты'], ['theory', 'Теория'], ['formulas', 'Формулалар'], ['explain', 'Түсіндіру'], ['together', 'Бірге шығару'], ['practice', 'Практика'], ['ubt', 'ҰБТ тест'], ['mistakes', 'Қателер'], ['stats', 'Статистика']];
 function shell() {
-  const nav = NAV.filter(n => n[0] !== 'explain' || hasTrig()).concat(temaList().length ? [['tema', 'Тақырыптық тест']] : []).concat(S.me.role === 'teacher' ? [['teacher', 'Мұғалім панелі']] : []);
+  const nav = NAV.filter(n => n[0] !== 'explain') /* «Түсіндіру» (шеңбер) мәзірден алынды 22.12.26 */.concat(temaList().length ? [['tema', 'Тақырыптық тест']] : []).concat(S.me.role === 'teacher' ? [['teacher', 'Мұғалім панелі']] : []);
   $('#app').innerHTML = `<header class="top"><div class="brand"><svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#FFF8EA"/><path d="M20 14v36" stroke="#0F5C6E" stroke-width="6" stroke-linecap="round" fill="none"/><path d="M45 15L25 33l21 18" stroke="#0F5C6E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M34.7 24.3A13 13 0 0 1 34.9 41.4" stroke="#D97706" stroke-width="3.5" stroke-linecap="round" fill="none"/></svg><div><b>KUANMATH</b><span>ҰБТ-ға дайындық</span></div></div>
   <div class="who">${esc(S.me.full_name)}${S.me.role === 'teacher' ? ' · мұғалім' : ''} · <b>${points()}</b> ұпай <button class="lnk" id="out">Шығу</button></div></header>
   <nav class="nav" id="nav">${nav.map(([k, t]) => `<a href="#/${k}" data-k="${k}">${t}</a>`).join('')}</nav><main id="main"></main>`;
@@ -1882,11 +1883,10 @@ VIEWS.home = async function () {
   ${asg.length ? `<div class="card"><h2>Мұғалім тапсырмалары</h2>${asg.map(a => { const X = asgState(a, S.att), d = X.d; return `<div class="row"><div><b>${esc(topicName(a.topic))}</b> · ${a.level === 'auto' ? 'барлық деңгей' : 'деңгей ' + a.level} · ${d}/${X.n} ${asgNote(a) ? '· ' + esc(asgNote(a)) : ''}<br><span class="m">${a.user_id ? 'жеке' : a.grp ? 'топқа: ' + esc(a.grp) : 'барлық оқушыға'} · берілді ${fmtD(new Date(a.created_at))}${asgDue(a) ? ' · мерзімі <b>' + fmtDT(asgDue(a)) + '</b>' : ''} · ${(x => x.ic + ' ' + x.st + (x.doneAt ? ' ' + fmtDT(x.doneAt) : ''))(asgState(a, S.att))}</span></div><button class="g" data-a="${a.id}">${X.doneAt ? 'Орындалды ✓' : 'Бастау'}</button></div>`; }).join('')}</div>` : ''}
   <div class="card"><h2>Қайдан бастаймын?</h2><div class="grid">
   <a class="tile" href="#/theory"><b>1. Теория</b><span>Нөлден бастап түсіндіру</span></a>
-  ${hasTrig() ? '<a class="tile" href="#/explain"><b>2. Шеңбер</b><span>Интерактивті түсіндіру</span></a>' : ''}
-  <a class="tile" href="#/together"><b>3. Бірге шығару</b><span>Қадам-қадаммен</span></a>
-  <a class="tile" href="#/practice"><b>4. Практика</b><span>Өз бетімен, A/B/C</span></a>
-  <a class="tile" href="#/ubt"><b>5. ҰБТ тест</b><span>20 сұрақ, 30 минут</span></a>
-  <a class="tile" href="#/mistakes"><b>6. Қателер</b><span>Қателермен жұмыс</span></a></div></div>`;
+  <a class="tile" href="#/together"><b>2. Бірге шығару</b><span>Қадам-қадаммен</span></a>
+  <a class="tile" href="#/practice"><b>3. Практика</b><span>Өз бетімен, A/B/C</span></a>
+  <a class="tile" href="#/ubt"><b>4. ҰБТ тест</b><span>20 сұрақ, 30 минут</span></a>
+  <a class="tile" href="#/mistakes"><b>5. Қателер</b><span>Қателермен жұмыс</span></a></div></div>`;
   $$('[data-a]').forEach(b => b.onclick = () => { const a = asg.find(x => x.id === b.dataset.a); PR.topic = a.topic; PR.level = a.level; PR.cur = null; PR.assign = a; PR.view = 'solve'; location.hash = '#/practice'; });
 };
 
@@ -1919,10 +1919,23 @@ VIEWS.theory = function (args) {
 };
 
 /* ================= Формулалар ================= */
+let FM_OPEN = null;
 VIEWS.formulas = function () {
-  const T = OI.FORMULA_TABLE;
-  main().innerHTML = `${hasTrig() ? '' : '<!--'}<div class="card"><h2>Негізгі мәндер кестесі</h2><div class="tw"><table class="ft"><tr>${T.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${T.rows.map(r => `<tr>${r.map((c, k) => k ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div></div>${hasTrig() ? '' : '-->'}
-  ${OI.FORMULA_LIST.filter(f => myTopics().includes(f[2] || 1)).map(([h, l]) => `<div class="card"><h2>${esc(h)}</h2><ul class="fm">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}`;
+  /* Формулалар бөлімдер бойынша блоктарға жиналады (22.12.26): блокты басқанда ашылады */
+  const T = OI.FORMULA_TABLE, mine = OI.FORMULA_LIST.filter(f => myTopics().includes(f[2] || 1));
+  const secs = visSections().map(sc => ({ id: sc.id, name: sc.name, tps: OI.secTopics(sc), list: mine.filter(f => OI.secTopics(sc).includes(f[2] || 1)), tbl: sc.id === 'trig' && hasTrig() }))
+    .filter(x => x.list.length || x.tbl);
+  const rest = mine.filter(f => !secs.some(x => x.list.includes(f)));
+  if (rest.length) secs.push({ id: 'other', name: 'Басқа формулалар', list: rest });
+  if (FM_OPEN && !secs.some(x => x.id === FM_OPEN)) FM_OPEN = null;
+  const tbl = () => `<h3>Негізгі мәндер кестесі</h3><div class="tw"><table class="ft"><tr>${T.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${T.rows.map(r => `<tr>${r.map((c, k) => k ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div>`;
+  const body = x => (x.tbl ? tbl() : '') + x.list.map(([h, l]) => `<div class="fgrp"><h3>${esc(h)}</h3><ul class="fm">${l.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`).join('');
+  const render = () => {
+    main().innerHTML = `<div class="card"><h2>Формулалар</h2><p class="m">Бөлімді басып ашыңыз. Қайта басса — жабылады.</p></div>` +
+      secs.map(x => { const on = FM_OPEN === x.id; return `<div class="card sec${on ? ' open' : ''}"><button class="sech" data-s="${x.id}"><b>${esc(x.name)}</b><span>${x.list.length + (x.tbl ? 1 : 0)} блок ${on ? '▲' : '▼'}</span></button>${on ? body(x) : ''}</div>`; }).join('');
+    $$('.sech').forEach(bt => bt.onclick = () => { FM_OPEN = FM_OPEN === bt.dataset.s ? null : bt.dataset.s; render(); if (FM_OPEN) { const el = $(`.sech[data-s="${FM_OPEN}"]`); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } });
+  };
+  render();
 };
 
 /* ================= Интерактивті шеңбер ================= */
