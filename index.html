@@ -1601,6 +1601,7 @@ const Local = {
   async createStudent(u, p, full, cls) { const me = LS.get('oi_me'); const r = await this.signUp(u, p, full, cls); LS.set('oi_me', me); return r; },
   async addAttempt(a) { const l = LS.get('oi_att', []); l.push({ ...a, id: uid(), user_id: LS.get('oi_me'), created_at: new Date().toISOString() }); LS.set('oi_att', l); },
   async addTest(t) { const l = LS.get('oi_tests', []); l.push({ ...t, id: uid(), user_id: LS.get('oi_me'), created_at: new Date().toISOString() }); LS.set('oi_tests', l); },
+  async tried(q) { return LS.get('oi_att', []).filter(a => a.user_id === LS.get('oi_me') && a.qid === q); },
   async myAttempts() { return LS.get('oi_att', []).filter(a => a.user_id === LS.get('oi_me')); },
   async myTests() { return LS.get('oi_tests', []).filter(a => a.user_id === LS.get('oi_me')); },
   async allAttempts() { return LS.get('oi_att', []); },
@@ -1682,6 +1683,7 @@ const SB = {
   },
   addAttempt(a) { return this.rest('attempts', { method: 'POST', body: a, prefer: 'return=minimal' }); },
   addTest(t) { return this.rest('tests', { method: 'POST', body: t, prefer: 'return=minimal' }); },
+  tried(q) { return this.rest('attempts?select=*&user_id=eq.' + this.uid + '&qid=eq.' + encodeURIComponent(q) + '&order=created_at.asc&limit=50'); },
   myAttempts() { return this.all('attempts?select=*&user_id=eq.' + this.uid + '&order=created_at.asc'); },
   myTests() { return this.all('tests?select=*&user_id=eq.' + this.uid + '&order=created_at.asc'); },
   allAttempts() { return this.all('attempts?select=*&order=created_at.asc'); },
@@ -1821,11 +1823,10 @@ function authView() {
 VIEWS.home = async function () {
   const st = statsOf(S.att), sv = solved();
   const asg = S.asg.filter(a => a.user_id ? a.user_id === S.me.id : (!a.grp || memberOf(S.me, a.grp)));
-  const prog = a => S.att.filter(x => x.correct && x.topic === a.topic && (a.level === 'auto' || x.level === a.level) && x.created_at >= a.created_at).length;
   main().innerHTML = `<div class="card hero"><h1>Сәлем, ${esc(S.me.full_name.split(' ')[0] || '')}!</h1>
   <p>Мақсат: формуланы жаттау емес, есепті <b>түсініп</b>, өзің шығара алу.</p>
   <div class="kpis"><div><b>${points()}</b><span>ұпай</span></div><div><b>${sv.size}</b><span>шешілген есеп</span></div><div><b>${st.pct}%</b><span>дұрыс жауап</span></div></div></div>
-  ${asg.length ? `<div class="card"><h2>Мұғалім тапсырмалары</h2>${asg.map(a => { const d = prog(a); return `<div class="row"><div><b>${esc(topicName(a.topic))}</b> · ${a.level === 'auto' ? 'барлық деңгей' : 'деңгей ' + a.level} · ${d}/${a.count} ${asgNote(a) ? '· ' + esc(asgNote(a)) : ''}<br><span class="m">${a.user_id ? 'жеке' : a.grp ? 'топқа: ' + esc(a.grp) : 'барлық оқушыға'} · берілді ${fmtD(new Date(a.created_at))}${asgDue(a) ? ' · мерзімі <b>' + fmtDT(asgDue(a)) + '</b>' : ''} · ${(x => x.ic + ' ' + x.st + (x.doneAt ? ' ' + fmtDT(x.doneAt) : ''))(asgState(a, S.att))}</span></div><button class="g" data-a="${a.id}">${d >= a.count ? 'Орындалды ✓' : 'Бастау'}</button></div>`; }).join('')}</div>` : ''}
+  ${asg.length ? `<div class="card"><h2>Мұғалім тапсырмалары</h2>${asg.map(a => { const X = asgState(a, S.att), d = X.d; return `<div class="row"><div><b>${esc(topicName(a.topic))}</b> · ${a.level === 'auto' ? 'барлық деңгей' : 'деңгей ' + a.level} · ${d}/${X.n} ${asgNote(a) ? '· ' + esc(asgNote(a)) : ''}<br><span class="m">${a.user_id ? 'жеке' : a.grp ? 'топқа: ' + esc(a.grp) : 'барлық оқушыға'} · берілді ${fmtD(new Date(a.created_at))}${asgDue(a) ? ' · мерзімі <b>' + fmtDT(asgDue(a)) + '</b>' : ''} · ${(x => x.ic + ' ' + x.st + (x.doneAt ? ' ' + fmtDT(x.doneAt) : ''))(asgState(a, S.att))}</span></div><button class="g" data-a="${a.id}">${X.doneAt ? 'Орындалды ✓' : 'Бастау'}</button></div>`; }).join('')}</div>` : ''}
   <div class="card"><h2>Қайдан бастаймын?</h2><div class="grid">
   <a class="tile" href="#/theory"><b>1. Теория</b><span>Нөлден бастап түсіндіру</span></a>
   ${hasTrig() ? '<a class="tile" href="#/explain"><b>2. Шеңбер</b><span>Интерактивті түсіндіру</span></a>' : ''}
@@ -2024,28 +2025,23 @@ function goTo(i) {
   const st = PR.st[PR.cur.id] || {};
   PR.sel = st.sel === undefined || st.sel === null ? initSel(PR.cur) : st.sel; if (PR.cur.type && !Array.isArray(PR.sel)) PR.sel = initSel(PR.cur); PR.done = !!st.done; PR.res = st.res || ''; PR.hint = st.hint || 0; PR.ok = !!st.ok;
 }
-function newVariant(fresh) {
-  if (PR.level === 'auto' && !fresh) { const lv = LS.get(lvlKey(PR.topic), null); if (lv && 'ABC'.includes(lv.lvl)) { PR.lvl = lv.lvl; PR.cs = lv.cs || 0; PR.ws = lv.ws || 0; } }
+/* Әр есепке жауап БІР-АҚ РЕТ қабылданады (22.12.26): берілген жауап (осы құрылғыда не серверде) құлыптаулы күйінде ашылады, қайта бастау жоқ */
+const lastAtt = () => { const m = {}; S.att.forEach(a => { m[a.qid] = a; }); return m; };
+const lockFrom = a => restoreSt(OI.byId[a.qid], { ok: a.correct, chosen: a.chosen, tag: a.tag });
+function newVariant() {
+  if (PR.level === 'auto') { const lv = LS.get(lvlKey(PR.topic), null); if (lv && 'ABC'.includes(lv.lvl)) { PR.lvl = lv.lvl; PR.cs = lv.cs || 0; PR.ws = lv.ws || 0; } }
   let L = PR.level === 'auto' ? PR.lvl : PR.level;
   if (!levelList(PR.topic, L).length) { const f = ['A', 'B', 'C'].find(x => levelList(PR.topic, x).length); if (f) { L = f; PR.lvl = f; if (PR.level !== 'auto') PR.level = f; } }
+  const last = lastAtt();
+  /* Автоматты режимде деңгейдің бәрі шығарылса, есебі қалған деңгейге өтеміз */
+  if (PR.level === 'auto' && levelList(PR.topic, L).every(p => last[p.id])) { const f = ['A', 'B', 'C'].filter(x => x > L).concat(['C', 'B', 'A'].filter(x => x < L)).find(x => levelList(PR.topic, x).some(p => !last[p.id])); if (f) { L = f; PR.lvl = f; PR.cs = 0; PR.ws = 0; } }
   const all = levelList(PR.topic, L);
   PR.st = {}; PR.L = L; PR.key = pvKey(PR.topic, L);
   if (!all.length) { PR.cur = null; PR.list = []; return; }
-  const ids = new Set(all.map(p => p.id));
-  const saved = fresh ? null : LS.get(PR.key, null);
-  if (saved && Array.isArray(saved.list) && saved.list.some(id => ids.has(id))) {
-    /* Сақталған вариантты сол қалпында жалғастыру (банкке жаңа есеп қосылса — соңына қосылады) */
-    PR.list = all.map(p => p.id);
-    Object.entries(saved.st || {}).forEach(([id, v]) => { const p = OI.byId[id]; if (p && ids.has(id)) PR.st[id] = v.done ? restoreSt(p, v) : { sel: v.sel === undefined ? -1 : v.sel, hint: v.hint || 0 }; });
-  } else if (!fresh) {
-    /* Бұл құрылғыда сақталған вариант жоқ — бұрынғы жауаптардан қалпына келтіреміз */
-    PR.list = all.map(p => p.id);
-    const last = {}; S.att.forEach(a => { if (ids.has(a.qid)) last[a.qid] = a; });
-    Object.values(last).forEach(a => { const p = OI.byId[a.qid]; PR.st[a.qid] = restoreSt(p, { ok: a.correct, chosen: a.chosen, tag: a.tag }); });
-  } else {
-    /* Жаңа вариант: белгілер тазарады, ал есептердің реті сол күйі (барлық оқушыда бірдей) */
-    PR.list = all.map(p => p.id);
-  }
+  const ids = new Set(all.map(p => p.id)), saved = LS.get(PR.key, null);
+  PR.list = all.map(p => p.id);
+  Object.entries((saved && saved.st) || {}).forEach(([id, v]) => { const p = OI.byId[id]; if (p && ids.has(id)) PR.st[id] = v.done ? restoreSt(p, v) : { sel: v.sel === undefined ? -1 : v.sel, hint: v.hint || 0 }; });
+  PR.list.forEach(id => { if (last[id] && !(PR.st[id] && PR.st[id].done)) PR.st[id] = lockFrom(last[id]); });
   /* Тоқтаған жерден: бірінші шығарылмаған есеп */
   let i = PR.list.findIndex(id => !(PR.st[id] && PR.st[id].done));
   if (i < 0) i = saved && saved.i < PR.list.length ? saved.i : 0;
@@ -2092,10 +2088,10 @@ function renderProb() {
   ${ctxHtml(p)}<p>${esc(qHead(p))}</p>${mathHtml(p)}
   ${free ? `<input id="fa" placeholder="Мысалы: (π/6; 5π/6) ∪ [7π/6; 3π/2)" ${PR.done ? 'disabled' : ''} autocomplete="off"><p class="m">Жазу: π немесе pi, аралықтар «∪» арқылы, бір нүкте — {π/2}, шешім жоқ — ∅.</p>`
     : p.type ? optsTyped(p) : `<div class="opts">${p.options.map((o, i) => `<button class="opt${PR.sel === i ? ' on' : ''}${PR.done && i === p.ans ? ' good' : ''}${PR.done && PR.sel === i && i !== p.ans ? ' badc' : ''}" data-i="${i}" ${PR.done ? 'disabled' : ''}><span class="ltr">${'ABCD'[i]}</span><span class="ot">${esc(o)}</span></button>`).join('')}</div>`}
-  <div class="actions">${PR.done ? '' : '<button id="ck">Тексеру</button><button class="g" id="hn">Бағыт алу</button>'}</div>
+  <div class="actions">${PR.done ? '' : '<button id="ck">Тексеру</button><button class="g" id="hn">Бағыт алу</button>'}</div>${PR.done ? '' : '<p class="m">Жауап бір рет қана қабылданады. «Тексеру» басқаннан кейін өзгерту мүмкін емес.</p>'}
   <div id="hs">${p.hints.slice(0, PR.hint).map((h, i) => `<div class="hint"><b>Бағыт ${i + 1}.</b> ${esc(h)}</div>`).join('')}${PR.hint > p.hints.length ? `<div class="hint"><b>Бастапқы қадам.</b> ${esc(p.steps[0])}</div>` : ''}</div>
   <div id="res"></div>
-  <div class="actions pnav"><button class="g" id="pv"${PR.i > 0 ? '' : ' disabled'}>← Алдыңғы</button><button id="nx">${PR.i < n - 1 ? 'Келесі →' : 'Жаңа вариант →'}</button></div></div>`;
+  <div class="actions pnav"><button class="g" id="pv"${PR.i > 0 ? '' : ' disabled'}>← Алдыңғы</button><button id="nx">${PR.i < n - 1 ? 'Келесі →' : 'Аяқтау →'}</button></div></div>`;
   $$('.opt', box).forEach(b => b.onclick = () => {
     const i = +b.dataset.i;
     if (p.type === 'multi') { const s = PR.sel.slice(), k = s.indexOf(i); if (k >= 0) s.splice(k, 1); else s.push(i); PR.sel = s; saveSt(); renderProb(); return; }
@@ -2111,11 +2107,17 @@ function renderProb() {
     saveSt();
     if (PR.level === 'auto' && PR.lvl !== PR.L) { toast('Жаңа деңгей: ' + PR.lvl + '.'); PR.last = p.id; persistPV(); newVariant(); VIEWS.practice(); return; }
     if (PR.i < n - 1) go(PR.i + 1);
-    else { const left = PR.list.filter(id => !(PR.st[id] && PR.st[id].done)).length; if (!confirm(left ? 'Шешілмеген есеп: ' + left + '. Жаңа вариант бастасаңыз, бұл варианттың белгілері тазаланады (ұпайлар сақталады). Бастайсыз ба?' : 'Барлық есеп шығарылды! Жаңа вариант (есептер араласып, қайтадан) бастайсыз ба?')) return; PR.last = p.id; newVariant(true); VIEWS.practice(); }
+    else {
+      const k = PR.list.findIndex(id => !(PR.st[id] && PR.st[id].done));
+      if (k >= 0) { const left = PR.list.filter(id => !(PR.st[id] && PR.st[id].done)).length; toast('Шешілмеген есеп: ' + left + '. Соларға өтеміз.'); if (k !== PR.i) go(k); return; }
+      toast('Бұл деңгейдің барлық есебі шығарылды: ' + PR.list.filter(id => PR.st[id].ok).length + ' / ' + n + ' дұрыс.'); PR.view = 'pick'; VIEWS.practice(); scrollTo(0, 0);
+    }
   };
   if (PR.done && PR.res) $('#res').innerHTML = PR.res;
 }
-const check = guard(async function () {
+let CHK = false;
+const check = guard(async function () { if (CHK || PR.done) return; CHK = true; try { await check0(); } finally { CHK = false; } });
+const check0 = async function () {
   const p = PR.cur, free = PR.mode === 'free' && p.mode === 'dom';
   let ok, chosen, tag = null, msg = '';
   if (free) {
@@ -2131,6 +2133,11 @@ const check = guard(async function () {
     if (PR.sel < 0) { toast('Алдымен жауап нұсқасын таңда.', true); return; }
     ok = PR.sel === p.ans; chosen = p.options[PR.sel]; tag = ok ? null : p.tagsByOpt[PR.sel]; msg = ok ? '' : OI.TAGS[tag];
   }
+  /* Осы есепке бұрын жауап берілсе (мысалы, басқа құрылғыдан), жаңасы қабылданбайды */
+  let old = S.att.filter(a => a.qid === p.id);
+  if (!old.length) { try { old = (await DB.tried(p.id)) || []; } catch (e) { old = []; } if (old.length) S.att.push(...old); }
+  if (PR.cur !== p) return;
+  if (old.length) { PR.st[p.id] = lockFrom(old[old.length - 1]); goTo(PR.i); persistPV(); renderProb(); toast('Бұл есепке жауап бұрын берілген. Жауап бір рет қана қабылданады.', true); return; }
   PR.done = true;
   const rec = { qid: p.id, topic: p.topic, level: p.level, correct: ok, chosen, tag: ok ? null : (tag || 'other'), kind: 'practice' };
   S.att.push({ ...rec, id: uid(), user_id: S.me.id, created_at: new Date().toISOString() });
@@ -2145,7 +2152,7 @@ const check = guard(async function () {
   PR.st[p.id] = Object.assign(PR.st[p.id] || {}, { chosen, tag: ok ? null : (tag || 'other'), note });
   saveSt(); renderProb();
   const pe = $('.who b'); if (pe) pe.textContent = points();
-});
+};
 
 /* ================= ҰБТ тест ================= */
 const UB = { qs: null, ans: [], left: 1800, t0: 0 };
@@ -2155,7 +2162,7 @@ VIEWS.ubt = function () {
   $('#ub').onclick = ubtStart;
 };
 function ubtStart() {
-  const take = (lv, n) => { const used = new Set(); const out = []; let g = 0; while (out.length < n && g++ < 500) { const mt = myTopics(), t = mt[(out.length + g) % mt.length]; const p = pick(OI.bank[t].filter(x => x.level === lv && !x.type)); if (p && !used.has(p.id)) { used.add(p.id); out.push(p); } } return out; };
+  const had = new Set(S.att.map(a => a.qid)); const take = (lv, n) => { const used = new Set(); const out = []; let g = 0; while (out.length < n && g++ < 500) { const mt = myTopics(), t = mt[(out.length + g) % mt.length]; const pool = OI.bank[t].filter(x => x.level === lv && !x.type), free = pool.filter(x => !had.has(x.id)); const p = pick(free.length || g < 200 ? free : pool); if (p && !used.has(p.id)) { used.add(p.id); out.push(p); } } return out; };
   const seen = new Set();
   UB.qs = [...take('A', 6), ...take('B', 8), ...take('C', 6)].filter(p => !seen.has(p.id) && seen.add(p.id));
   UB.ans = UB.qs.map(() => -1); UB.left = 1800; UB.t0 = Date.now();
@@ -2173,7 +2180,7 @@ const ubtFinish = guard(async function () {
   let score = 0; const rows = [];
   for (let i = 0; i < UB.qs.length; i++) {
     const p = UB.qs[i], j = UB.ans[i], ok = j === p.ans; if (ok) score++;
-    if (j >= 0) {
+    if (j >= 0 && !S.att.some(a => a.qid === p.id)) {
       const rec = { qid: p.id, topic: p.topic, level: p.level, correct: ok, chosen: p.options[j], tag: ok ? null : p.tagsByOpt[j], kind: 'ubt' };
       S.att.push({ ...rec, id: uid(), user_id: S.me.id, created_at: new Date().toISOString() });
       DB.addAttempt(rec).catch(e => toast('Сақталмады: ' + e.message, true));
@@ -2191,9 +2198,8 @@ const ubtFinish = guard(async function () {
 VIEWS.mistakes = function () {
   const last = {}; S.att.forEach(a => last[a.qid] = a);
   const bad = Object.values(last).filter(a => !a.correct && OI.byId[a.qid]).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  main().innerHTML = `<div class="card"><h2>Қателермен жұмыс</h2><p class="m">Мұнда әлі дұрыс шығара алмаған есептерің. Қайта шығарсаң, тізімнен жоғалады.</p></div>` +
-    (bad.length ? bad.map(a => { const p = OI.byId[a.qid]; return `<div class="card"><div class="meta">${esc(topicName(p.topic))} · деңгей ${p.level}</div>${p.type ? `${ctxHtml(p)}<p>${esc(qHead(p))}</p>` : ''}${mathHtml(p)}${itemsHtml(p)}<p>Сенің жауабың: <b>${esc(a.chosen)}</b><br>Дұрыс жауап: <b>${esc(p.truth)}</b>${a.tag ? `<br><span class="why">${esc(OI.TAGS[a.tag] || '')}</span>` : ''}</p><details><summary>Шешу жолы</summary>${stepsHtml(p)}</details><button data-q="${p.id}">Қайта шығару</button></div>`; }).join('') : '<div class="card"><p>Қате жоқ. Керемет! Практикада жаңа есептер шығарып көр.</p></div>');
-  $$('[data-q]').forEach(b => b.onclick = () => { const p = OI.byId[b.dataset.q]; PR.topic = p.topic; PR.level = p.level; PR.L = p.level; PR.list = [p.id]; PR.st = {}; PR.key = null; goTo(0); PR.assign = null; PR.view = 'solve'; location.hash = '#/practice'; });
+  main().innerHTML = `<div class="card"><h2>Қателермен жұмыс</h2><p class="m">Мұнда қате шығарған есептерің мен олардың толық шешуі тұр. Шешуін қарап, қатеңді түсініп ал.</p></div>` +
+    (bad.length ? bad.map(a => { const p = OI.byId[a.qid]; return `<div class="card"><div class="meta">${esc(topicName(p.topic))} · деңгей ${p.level}</div>${p.type ? `${ctxHtml(p)}<p>${esc(qHead(p))}</p>` : ''}${mathHtml(p)}${itemsHtml(p)}<p>Сенің жауабың: <b>${esc(a.chosen)}</b><br>Дұрыс жауап: <b>${esc(p.truth)}</b>${a.tag ? `<br><span class="why">${esc(OI.TAGS[a.tag] || '')}</span>` : ''}</p><details><summary>Шешу жолы</summary>${stepsHtml(p)}</details></div>`; }).join('') : '<div class="card"><p>Қате жоқ. Керемет! Практикада жаңа есептер шығарып көр.</p></div>');
 };
 
 /* ================= Статистика ================= */
@@ -2233,16 +2239,22 @@ const fmtD = d => p2(d.getDate()) + '.' + p2(d.getMonth() + 1);
 const fmtDT = d => d ? fmtD(d) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) : '—';
 const asgFor = (a, s) => a.user_id ? a.user_id === s.id : (!a.grp || memberOf(s, a.grp));
 const byT = (x, y) => String(x.created_at).localeCompare(String(y.created_at));
+/* Жауап бір рет қана қабылданатындықтан, тапсырма ЖАУАП БЕРІЛГЕН есеп бойынша саналады (қатесі де), дұрысы бөлек көрсетіледі */
 function asgState(a, att) {
-  const ok = att.filter(x => x.correct && x.topic === a.topic && (a.level === 'auto' || x.level === a.level) && x.created_at >= a.created_at).sort(byT);
+  const mine = att.filter(x => x.topic === a.topic && (a.level === 'auto' || x.level === a.level)).sort(byT), since = mine.filter(x => x.created_at >= a.created_at);
+  const before = new Set(mine.filter(x => x.created_at < a.created_at).map(x => x.qid)), seen = new Set(), okOld = since.filter(x => x.correct);
+  let ok = since.filter(x => !seen.has(x.qid) && seen.add(x.qid)); if (okOld.length > ok.length) ok = okOld;
+  /* Бұрын шығарып қойған есептерін қайта шығара алмайды: талап қалған есеп санынан аспайды */
+  const free = (OI.bank[a.topic] || []).filter(p => (a.level === 'auto' || p.level === a.level) && !before.has(p.id)).length, need = Math.min(a.count, free);
+  const good = new Set(okOld.map(x => x.qid)).size;
   const all = att.filter(x => x.topic === a.topic && x.created_at >= a.created_at).sort(byT);
   const d = ok.length, due = asgDue(a), now = new Date();
-  const doneAt = d >= a.count ? new Date(ok[a.count - 1].created_at) : null;
+  const doneAt = d >= need ? new Date(need ? ok[need - 1].created_at : a.created_at) : null;
   const first = all.length ? new Date(all[0].created_at) : null, last = all.length ? new Date(all[all.length - 1].created_at) : null;
   const late = !!(doneAt && due && doneAt > due), miss = !doneAt && !!due && now > due;
-  const st = doneAt ? (late ? 'кешігіп орындады' : 'орындады') : miss ? (d ? 'толық орындамады' : 'орындамады') : (d || all.length ? 'орындап жатыр' : 'әлі бастамады');
+  const st = (doneAt ? (late ? 'кешігіп орындады' : 'орындады') : miss ? (d ? 'толық орындамады' : 'орындамады') : (d || all.length ? 'орындап жатыр' : 'әлі бастамады')) + (d ? ' · дұрысы ' + good + '/' + Math.max(d, good) : '');
   const ic = doneAt ? (late ? '⚠️' : '✅') : miss ? '❌' : '⏳';
-  return { d: Math.min(d, a.count), n: a.count, due, doneAt, first, last, late, miss, st, ic };
+  return { d: Math.min(d, need), n: need, due, doneAt, first, last, late, miss, st, ic };
 }
 const asgTitle = a => topicName(a.topic) + (a.level !== 'auto' ? ' (' + a.level + ')' : '') + ', ' + a.count + ' есеп';
 const asgLine = (a, x) => `${fmtD(new Date(a.created_at))} берілді — ${asgTitle(a)}: ${x.ic} ${x.st}` +
