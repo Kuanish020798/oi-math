@@ -1725,7 +1725,21 @@ const SB = {
     if (!r.ok) { let t = await r.text(); try { t = JSON.parse(t).message || t; } catch (e) { } throw new Error(t || 'Сервер қатесі'); }
     return r.status === 204 ? null : r.json().catch(() => null);
   },
-  async all(path) { let out = [], from = 0; for (; ;) { const r = await this.rest(path, { range: [from, from + 999] }) || []; out = out.concat(r); if (r.length < 1000) break; from += 1000; } return out; },
+  /* Барлық жолдар (22.12.26): алдымен жалпы санын біліп, қалған беттерді ҚАТАР жүктейміз (бұрын бір-бірден → мұғалім панелі 9–10 с) */
+  async all(path) {
+    await this.fresh();
+    const h = { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + this.tok, 'Range-Unit': 'items', Range: '0-999', Prefer: 'count=exact' };
+    const r0 = await fetch(CFG.SUPABASE_URL + '/rest/v1/' + path, { headers: h });
+    if (!r0.ok) { let t = await r0.text(); try { t = JSON.parse(t).message || t; } catch (e) { } throw new Error(t || 'Сервер қатесі'); }
+    const first = (await r0.json().catch(() => null)) || [];
+    const tot = +(((r0.headers.get('content-range') || '').split('/')[1]) || 0);
+    if (first.length < 1000 || !(tot > 1000)) { if (first.length < 1000) return first; let out = first, from = 1000; for (; ;) { const r = await this.rest(path, { range: [from, from + 999] }) || []; out = out.concat(r); if (r.length < 1000) break; from += 1000; } return out; }
+    const jobs = []; for (let from = 1000; from < tot; from += 1000) jobs.push(this.rest(path, { range: [from, from + 999] }));
+    const rest = await Promise.all(jobs); let out = first.concat(...rest.map(x => x || []));
+    /* Жүктеу кезінде жаңа жол қосылса — соңғы бетті тағы тексереміз */
+    for (let from = Math.ceil(tot / 1000) * 1000; ; from += 1000) { const r = await this.rest(path, { range: [from, from + 999] }) || []; out = out.concat(r); if (r.length < 1000) break; }
+    const seen = new Set(); return out.filter(x => !x || !x.id || (seen.has(x.id) ? false : seen.add(x.id)));
+  },
   async profile() { const r = await this.rest('profiles?select=*&id=eq.' + this.uid); return r && r[0]; },
   async rpcAnon(fn, body) {
     const r = await fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -1814,7 +1828,9 @@ let timer = null;
 function toast(msg, bad) { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3600); }
 const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message || String(e), true); } };
 
-async function loadMine() { S.att = await DB.myAttempts(); S.temaMetas = S.att.filter(a => String(a.qid).endsWith('-meta')); S.att = S.att.filter(a => !String(a.qid).endsWith('-meta')); S.tests = await DB.myTests(); S.asg = await DB.assignments(); S.extraMS = S.asg.some(a => isFlag(a) && S.me && a.user_id === S.me.id); S.asg = S.asg.filter(a => !isFlag(a)); try { CFG.GROUP_TOPICS = await DB.groupTopics(); } catch (e) { CFG.GROUP_TOPICS = {}; } }
+/* Оқушы деректерін ҚАТАР жүктейміз (22.12.26): бұрын 4 сұрау бірінен соң бірі жүретін */
+async function refreshAtt() { if (DB.mode !== 'supabase' || !S.me || Date.now() - (S.attAt || 0) < 60000) return; S.attAt = Date.now(); try { const a = await DB.myAttempts(), have = new Set(S.att.map(x => x.qid + '|' + x.created_at)); a.filter(x => !String(x.qid).endsWith('-meta') && !have.has(x.qid + '|' + x.created_at)).forEach(x => S.att.push(x)); } catch (e) { } }
+async function loadMine() { const [att, tests, asg, gt] = await Promise.all([DB.myAttempts(), DB.myTests(), DB.assignments(), DB.groupTopics().catch(() => ({}))]); S.attAt = Date.now(); S.att = att; S.temaMetas = S.att.filter(a => String(a.qid).endsWith('-meta')); S.att = S.att.filter(a => !String(a.qid).endsWith('-meta')); S.tests = tests; S.asg = asg; CFG.GROUP_TOPICS = gt || {}; S.extraMS = S.asg.some(a => isFlag(a) && S.me && a.user_id === S.me.id); S.asg = S.asg.filter(a => !isFlag(a)); }
 const solved = () => new Set(S.att.filter(a => a.correct).map(a => a.qid));
 const points = () => { const m = {}; S.att.forEach(a => { if (a.correct) m[a.qid] = PTS[a.level] || 1; }); return Object.values(m).reduce((x, y) => x + y, 0); };
 function statsOf(att) {
@@ -2150,6 +2166,7 @@ function practicePicker() {
   render();
 }
 VIEWS.practice = function () {
+  refreshAtt();
   if (PR.view !== 'solve' || (!PR.assign && !myTopics().includes(PR.topic))) { PR.view = 'pick'; return practicePicker(); }
   const SEC = OI.sectionOf(PR.topic); if (SEC) PR.sec = SEC.id;
   if (!PR.cur) newVariant();
@@ -2225,9 +2242,8 @@ const check0 = async function () {
     ok = PR.sel === p.ans; chosen = p.options[PR.sel]; tag = ok ? null : p.tagsByOpt[PR.sel]; msg = ok ? '' : OI.TAGS[tag];
   }
   /* Осы есепке бұрын жауап берілсе (мысалы, басқа құрылғыдан), жаңасы қабылданбайды */
-  let old = S.att.filter(a => a.qid === p.id);
-  if (!old.length) { try { old = (await DB.tried(p.id)) || []; } catch (e) { old = []; } if (old.length) S.att.push(...old); }
-  if (PR.cur !== p) return;
+  /* Серверге күтпейміз (22.12.26 — жауап баяу қабылданатын): S.att кіргенде серверден жүктеледі және практика ашылғанда фонда жаңарады */
+  const old = S.att.filter(a => a.qid === p.id);
   if (old.length) { PR.st[p.id] = lockFrom(old[old.length - 1]); goTo(PR.i); persistPV(); renderProb(); toast('Бұл есепке жауап бұрын берілген. Жауап бір рет қана қабылданады.', true); return; }
   PR.done = true;
   const rec = { qid: p.id, topic: p.topic, level: p.level, correct: ok, chosen, tag: ok ? null : (tag || 'other'), kind: 'practice' };
@@ -2309,11 +2325,13 @@ const dl = (name, text) => {
   const blob = new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
 };
-VIEWS.teacher = async function () {
+VIEWS.teacher = async function (args) {
   if (S.me.role !== 'teacher') { main().innerHTML = '<div class="card"><p>Бұл бөлім тек мұғалімге арналған.</p></div>'; return; }
+  /* 22.12.26: 3 минут ішінде қайта ашса — бірден көрсетеміз (жаңарту батырмасы серверден қайта алады) */
+  if (Array.isArray(args) && TS.data && Date.now() - (TS.at || 0) < 180000) { teacherRender(); return; }
   main().innerHTML = '<div class="card"><p>Жүктелуде…</p></div>';
-  const [pr, att, tests, asg] = await Promise.all([DB.profiles(), DB.allAttempts(), DB.allTests(), DB.assignments()]);
-  try { TS.codes = await DB.codes(); } catch (e) { TS.codes = []; }
+  const [pr, att, tests, asg, codes] = await Promise.all([DB.profiles(), DB.allAttempts(), DB.allTests(), DB.assignments(), DB.codes().catch(() => [])]);
+  TS.codes = codes || []; TS.at = Date.now();
   TS.alsoMS = new Set(asg.filter(isFlag).map(a => a.user_id)); TS.flags = asg.filter(isFlag);
   TS.data = { all: pr.filter(p => p.role !== 'teacher'), att: att.filter(a => !String(a.qid).endsWith('-meta')), tests, asg: asg.filter(a => !isFlag(a)) };
   teacherRender();
