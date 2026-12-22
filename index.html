@@ -97,6 +97,7 @@ td.lo{background:var(--nob)}td.mid{background:var(--warn)}td.hi{background:var(-
 .sech{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;background:transparent;color:var(--t);border:0;padding:4px 0;margin:0;text-align:left}.sech b{font-family:Lora,Georgia,serif;font-size:21px;color:var(--p)}.sech span{font-size:13px;color:var(--m);font-weight:700;white-space:nowrap}
 .sec h3{margin:14px 0 8px}.sec .grid{margin-top:10px}.tile .tl{display:block;font-size:13px;color:var(--m);margin-top:3px}
 .chk{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:15px}.chk input{width:22px;height:22px;flex:none;margin:0}
+.fr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .12em;font-size:.92em;line-height:1.15}.fr>.fn{padding:0 .15em}.fr>.fn,.fr>.fd{align-self:stretch;text-align:center}.fr>.fd{padding:0 .15em;border-top:1.3px solid currentColor}.frw{white-space:nowrap}.fr .fr{font-size:.95em}
 </style></head>
 <body><div id="app"></div>
 <!-- ============ БАПТАУ ============
@@ -1571,6 +1572,54 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const esc0 = s => String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 /* Вектор белгісі (a⃗, AB⃗): біріктірілген нұсқа таңбасы кейбір қаріптерде көрінбейді, сондықтан нұсқаны CSS арқылы саламыз */
 const esc = s => { const t = esc0(s); return t.indexOf('\u20d7') < 0 ? t : t.replace(/([A-Za-z][A-Za-z₀-₉]*)\u20d7/g, '<span class="vc">$1</span>'); };
+/* ===== Бөлшек сызығы (22.12.26): мәтіндегі a/b → көлденең сызықты бөлшек ===== */
+const FR_TOK = /[0-9A-Za-zπ.,′″ⁿ⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉ₙₖₘα-ωΔ°∞√_^ᵃ-ᶻ]/;
+const FR_SUP = /[′″ⁿ⁰¹²³⁴⁵⁶⁷⁸⁹ˣ]/;
+function frMatch(s, i, d) { const o = d > 0 ? '(' : ')', c = d > 0 ? ')' : '('; let k = 0; for (let j = i; j >= 0 && j < s.length; j += d) { if (s[j] === o) k++; else if (s[j] === c) { k--; if (!k) return j; } } return -1; }
+function frLeft(s, e) { /* бөлшек сызығының алдындағы алымның басы */
+  let j = e - 1, st;
+  if (s[j] === ')') { const m = frMatch(s, j, -1); if (m < 0) return -1; st = m; }
+  else if (s[j] === '|') { const m = s.lastIndexOf('|', j - 1); if (m < 0) return -1; st = m; }
+  else { st = j + 1; while (st > 0 && FR_TOK.test(s[st - 1])) st--; if (st > j) return -1; return st; }
+  while (st > 0 && FR_TOK.test(s[st - 1])) st--; return st;
+}
+function frRight(s, b) { /* бөлімнің соңы (қоса емес) */
+  let j = b, e;
+  if (s[j] === '−' || s[j] === '-') j++;
+  if (s[j] === '√') j++;
+  if (s[j] === '(') { const m = frMatch(s, j, 1); if (m < 0) return -1; e = m + 1; while (e < s.length && FR_SUP.test(s[e])) e++; return e; }
+  if (s[j] === '|') { const m = s.indexOf('|', j + 1); if (m < 0) return -1; return m + 1; }
+  e = j; while (e < s.length && FR_TOK.test(s[e])) { if (s[e] === '(' ) break; e++; }
+  if (e < s.length && s[e] === '(' && e > j) { const m = frMatch(s, e, 1); if (m > 0) e = m + 1; }
+  while (e > j && /[.,]/.test(s[e - 1])) e--;
+  return e > j ? e : -1;
+}
+const frStrip = t => (t[0] === '(' && frMatch(t, 0, 1) === t.length - 1) ? t.slice(1, -1) : t;
+function frParts(s) { /* [{t:'мәтін'} | {n:'..', d:'..'}] */
+  const out = []; let last = 0, i = s.indexOf('/');
+  while (i >= 0) {
+    const a = i > 0 ? frLeft(s, i) : -1, b = a >= 0 ? frRight(s, i + 1) : -1;
+    if (a >= last && b > i + 1 && s[i + 1] !== ' ' && s[i - 1] !== ' ') {
+      if (a > last) out.push({ t: s.slice(last, a) });
+      out.push({ n: frStrip(s.slice(a, i)), d: frStrip(s.slice(i + 1, b)) }); last = b; i = s.indexOf('/', b);
+    } else i = s.indexOf('/', i + 1);
+  }
+  if (last < s.length) out.push({ t: s.slice(last) });
+  return out;
+}
+function frNode(parts) { const f = document.createDocumentFragment(); let glue = null; parts.forEach(p => { if (p.t !== undefined) { let t = p.t; if (glue) { const m = t.match(/^[.,;:!?)\]]+/); if (m) { glue.appendChild(document.createTextNode(m[0])); t = t.slice(m[0].length); } glue = null; } if (t) f.appendChild(document.createTextNode(t)); return; } const w = document.createElement('span'); w.className = 'fr'; const n = document.createElement('span'); n.className = 'fn'; n.appendChild(frNode(frParts(p.n))); const d = document.createElement('span'); d.className = 'fd'; d.appendChild(frNode(frParts(p.d))); w.append(n, d); glue = document.createElement('span'); glue.className = 'frw'; glue.appendChild(w); f.appendChild(glue); }); return f; }
+const FR_ROUTES = /^(theory|formulas|practice|together|ubt|tema|mistakes|explain)$/;
+const FR_SKIP = 'input,textarea,script,style,summary,.fr,.m,.crumb,.toc,.kpis,.pnav,.row,td b,h1,a.tile span,.nofr';
+function fracify(root) {
+  const k = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'home';
+  if (!FR_ROUTES.test(k) || !root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), L = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.indexOf('/') >= 0 && n.parentElement && !n.parentElement.closest(FR_SKIP)) L.push(n);
+  L.forEach(n => { const P = frParts(n.nodeValue); if (P.some(p => p.n !== undefined)) n.replaceWith(frNode(P)); });
+}
+let FR_Q = false;
+new MutationObserver(() => { if (FR_Q) return; FR_Q = true; requestAnimationFrame(() => { FR_Q = false; fracify(document.getElementById('main')); }); }).observe(document.documentElement, { childList: true, subtree: true });
+
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
