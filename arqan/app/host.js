@@ -37,7 +37,7 @@ const [ja, jb] = document.querySelectorAll('.join');
 });
 $('lobby').insertAdjacentHTML('beforeend', solo('a', 'cheer').replace('"solo"', '"solo l"') + solo('b', 'cheer').replace('"solo"', '"solo rr"'));
 let count = +(store.get('arqan-count') || 20);
-const counts = [10, 20, 30, QUESTIONS.length];
+const counts = [10, 20, 30, 50];
 const drawCounts = () => { $('setup').querySelector('div').innerHTML = counts.map(n => `<button class="btn n" aria-pressed="${n === count}">${n}</button>`).join(''); };
 if (!counts.includes(count)) count = 20;
 drawCounts();
@@ -85,7 +85,7 @@ function render(s) {
     c.querySelector('small').textContent = `${s.q_no}-сұрақ / ${s.total}`;
     const id = s.game + ':' + s.q_no;
     if (c.dataset.id !== id) {
-      c.dataset.id = id;
+      c.dataset.id = id; markSeen(q);
       ask.className = 'ask' + (q.t.length > 38 ? ' long' : q.t.length < 15 ? ' short' : '');
       ask.innerHTML = (q.f ? figure(q.f) : '') + '<span></span>'; ask.querySelector('span').textContent = q.t;
       c.querySelector('.opts').replaceChildren(...q.o.map((o, i) => {
