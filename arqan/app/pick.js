@@ -29,5 +29,5 @@ function chooseFresh(n) {
 const pickQuestions = n => chooseFresh(n).map(([t, right, w1, w2, w3, f]) => {
   const o = shuffle([right, w1, w2, w3]);
   t = t.replace(/(\d) (?=(см|м|дм|мм|минут)[^а-я]?)/g, '$1\u00a0'); // сан мен өлшем бірлігі бір жолда тұрсын
-  return { t, o, c: o.indexOf(right), ...(f && { f }) };
+  return { t, o, c: o.indexOf(right), ...(f && { f }), ...(typeof MATH !== 'undefined' && { m: 1 }) };
 });

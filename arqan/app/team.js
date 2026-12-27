@@ -43,7 +43,7 @@ function render(s) {
   }
   if (ok != null) {
     msg('r' + id, mark(ok) + `<h2>${ok ? 'Дұрыс! +1 ұпай' : 'Қате'}</h2><p class="chip" id="right" hidden></p><p id="hint"></p>`, ok ? 'good' : 'bad');
-    if (s.correct != null && !ok) { $('right').hidden = false; $('right').textContent = 'Дұрыс жауабы: ' + s.question.o[s.correct]; }
+    if (s.correct != null && !ok) { $('right').hidden = false; $('right').innerHTML = 'Дұрыс жауабы: <span></span>'; put($('right').lastChild, s.question, s.question.o[s.correct], true); }
     $('hint').textContent = 'Телефонды келесі оқушыға бер. ' + (s.correct == null ? 'Екінші команданы күтеміз…' : 'Келесі сұрақ қазір шығады!');
     if (render.heard !== id) { render.heard = id; play(ok ? 'good' : 'bad'); }
     return;
@@ -52,14 +52,24 @@ function render(s) {
   if (view === 'q' + id) return;
   view = 'q' + id; document.body.classList.remove('good', 'bad');
   const q = s.question, long = q.o.some(o => o.length > 7);
-  main.innerHTML = `<div class="q"><small>${+s.q_no}-сұрақ / ${+s.total}</small><div class="ask${q.t.length > 30 ? ' long' : q.t.length < 15 ? ' short' : ''}">${q.f ? figure(q.f) : ''}<span></span></div></div><div class="opts wait"></div>`;
-  main.querySelector('.ask span').textContent = q.t;
+  main.classList.remove('math'); main.innerHTML = `<div class="q"><small>${+s.q_no}-сұрақ / ${+s.total}</small><div class="ask${q.t.length > 30 ? ' long' : q.t.length < 15 ? ' short' : ''}">${q.f ? figure(q.f) : ''}<span></span></div></div><div class="opts wait"></div>`;
+  const ask = main.querySelector('.ask'); put(ask.querySelector('span'), q, q.t);
   const box = main.querySelector('.opts');
   q.o.forEach((o, i) => {
     const b = document.createElement('button'); b.className = 'opt' + (q.o.some(o => /\p{L}{6}/u.test(o)) ? ' word' : long || q.o.some(o => /\p{L}{5}|-күні/u.test(o)) ? ' txt' : '');
-    const l = document.createElement('i'); l.textContent = 'ABCD'[i]; b.append(l, o);
+    const l = document.createElement('i'); l.textContent = 'ABCD'[i]; const x = document.createElement('span'); put(x, q, o, true); b.append(l, x);
+    if (q.m) b.className = 'opt';
     b.onclick = () => answer(b, s, i); box.append(b);
   });
+  if (q.m) {
+    const ops = [...box.children], bad = () => ops.some(optWide);
+    main.classList.add('math'); ask.classList.remove('long', 'short');
+    if (q.o.some(o => /[\u0400-\u04ff]{3}/.test(o)) || bad()) box.classList.add('one');
+    shrink(box, () => !bad(), 14);
+    const tall = () => document.documentElement.scrollHeight > innerHeight + 1;
+    shrink(ask, () => !wide(ask) && !tall(), 20);
+    if (tall()) { box.classList.add('tight'); shrink(box, () => !tall(), 15); }
+  }
   // Алдыңғы оқушының артық басуы жаңа сұраққа түспесін
   setTimeout(() => box.classList.remove('wait'), 600);
 }

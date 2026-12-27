@@ -88,11 +88,19 @@ function render(s) {
     if (c.dataset.id !== id) {
       c.dataset.id = id; markSeen(q);
       ask.className = 'ask' + (q.t.length > (q.f ? 60 : 80) ? ' long xl' : q.t.length > 38 ? ' long' : q.t.length < 15 ? ' short' : '');
-      ask.innerHTML = (q.f ? figure(q.f) : '') + '<span></span>'; ask.querySelector('span').textContent = q.t;
+      ask.innerHTML = (q.f ? figure(q.f) : '') + '<span></span>'; put(ask.querySelector('span'), q, q.t);
+      c.querySelector('.opts').style.fontSize = ask.style.fontSize = ''; c.classList.toggle('math', !!q.m);
       c.querySelector('.opts').replaceChildren(...q.o.map((o, i) => {
         const e = document.createElement('div'); e.className = 'opt';
-        const l = document.createElement('i'); l.textContent = 'ABCD'[i]; e.append(l, o); return e;
+        const l = document.createElement('i'); l.textContent = 'ABCD'[i]; const x = document.createElement('span'); put(x, q, o, true); e.append(l, x); return e;
       }));
+      if (q.m) {
+        ask.classList.remove('long', 'xl', 'short');
+        ask.classList.toggle('long', q.t.replace(/[{}$^_]/g, '').length > 45);
+        const ops = [...c.querySelectorAll('.opt')];
+        shrink(c.querySelector('.opts'), () => !ops.some(optWide), 17);
+        shrink(ask, () => !wide(ask) && c.offsetHeight <= 336, 24);
+      }
     }
     c.querySelectorAll('.opt').forEach((e, i) => e.classList.toggle('right', s.correct === i));
   }
