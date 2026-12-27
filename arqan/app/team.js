@@ -56,7 +56,7 @@ function render(s) {
   main.querySelector('.ask span').textContent = q.t;
   const box = main.querySelector('.opts');
   q.o.forEach((o, i) => {
-    const b = document.createElement('button'); b.className = 'opt' + (q.o.some(o => /\S{8}/.test(o)) ? ' word' : long ? ' txt' : '');
+    const b = document.createElement('button'); b.className = 'opt' + (q.o.some(o => /\p{L}{6}/u.test(o)) ? ' word' : long || q.o.some(o => /\p{L}{5}|-күні/u.test(o)) ? ' txt' : '');
     const l = document.createElement('i'); l.textContent = 'ABCD'[i]; b.append(l, o);
     b.onclick = () => answer(b, s, i); box.append(b);
   });

@@ -1,12 +1,13 @@
 // Басты экран (мұғалім)
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+const SET = document.body.dataset.set || '', BASE = new URL('../', document.currentScript.src);  // SET: '' – 2–3-сынып, '45' – 4–5-сынып
 const url = new URL(location.href);
-const ROOM = url.searchParams.get('b') || store.get('arqan-room') || rnd(6);
+const ROOM = url.searchParams.get('b') || store.get('arqan-room' + SET) || rnd(6);
 const KEY = url.searchParams.get('k') || store.get('arqan-key-' + ROOM) || rnd(16);
-store.set('arqan-room', ROOM); store.set('arqan-key-' + ROOM, KEY);
+store.set('arqan-room' + SET, ROOM); store.set('arqan-key-' + ROOM, KEY);
 url.searchParams.set('b', ROOM); url.searchParams.set('k', KEY);
 history.replaceState(null, '', url);
-const linkFor = dir => { const u = new URL(dir + '/', url); u.search = '?b=' + ROOM; u.hash = ''; return u.href; };
+const linkFor = dir => { const u = new URL(dir + '/', BASE); u.search = '?b=' + ROOM; return u.href; };
 
 const stage = $('stage');
 const fit = () => { const s = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `scale(${s}) translate(-50%,-50%)`; };
@@ -52,7 +53,7 @@ function net(e) {
   const n = $('net'); n.hidden = !e; if (!e) return;
   const big = e.missing || /bad_/.test(e.message);
   n.className = big ? '' : 'mini';
-  if (e.missing) n.innerHTML = 'Ойын базасы әлі қосылмаған.<br>Бір рет <a href="ornatu/">орнату бетін</a> ашып, кодты Supabase-те іске қосыңыз да, осы бетті жаңартыңыз.';
+  if (e.missing) n.innerHTML = `Ойын базасы әлі қосылмаған.<br>Бір рет <a href="${BASE}ornatu/">орнату бетін</a> ашып, кодты Supabase-те іске қосыңыз да, осы бетті жаңартыңыз.`;
   else n.textContent = /bad_key/.test(e.message) ? 'Бұл бөлме басқа құрылғыда ашылған. Мұғалімге арналған толық сілтемемен кіріңіз.' : /bad_room/.test(e.message) ? 'Сілтеме толық емес. Мұғалімге арналған сілтемені қайта ашыңыз.' : 'Интернет байланысы әлсіз, қайта қосылып жатыр…';
 }
 
@@ -86,7 +87,7 @@ function render(s) {
     const id = s.game + ':' + s.q_no;
     if (c.dataset.id !== id) {
       c.dataset.id = id; markSeen(q);
-      ask.className = 'ask' + (q.t.length > 38 ? ' long' : q.t.length < 15 ? ' short' : '');
+      ask.className = 'ask' + (q.t.length > (q.f ? 60 : 80) ? ' long xl' : q.t.length > 38 ? ' long' : q.t.length < 15 ? ' short' : '');
       ask.innerHTML = (q.f ? figure(q.f) : '') + '<span></span>'; ask.querySelector('span').textContent = q.t;
       c.querySelector('.opts').replaceChildren(...q.o.map((o, i) => {
         const e = document.createElement('div'); e.className = 'opt';
