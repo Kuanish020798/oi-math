@@ -95,6 +95,7 @@ function render(s) {
     const b = document.createElement('button'); b.className = 'opt';
     b.innerHTML = `<i>${'ABCD'[i]}</i><span>${msText(o)}</span>`; b.onclick = () => answer(b, s, i); box.append(b);
   });
+  if ([...box.children].some(e => e.scrollWidth > e.clientWidth)) box.classList.add('one'); // тар экранда бір бағанға түседі
   setTimeout(() => box.classList.remove('wait'), 600);
 }
 
