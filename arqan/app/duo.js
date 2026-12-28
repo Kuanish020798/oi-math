@@ -1,4 +1,5 @@
 // МС жарысы: оқушы телефоны. Бір QR – бір жұп, жақты оқушы өзі таңдайды.
+// Әр жақтың өз бөлмесі бар (жұп коды + a/b), сондықтан оқушы қарсыласын күтпейді. Бөлме ішінде ол әрқашан «a».
 const main = $('main'), ROOM = (new URL(location.href).searchParams.get('b') || '').toLowerCase(), PAIR = ROOM.slice(-1);
 const SIDE = 'arqan-side-' + ROOM;
 weather($('fx'), 20);
@@ -16,9 +17,11 @@ const net = e => {
   if (e) $('net').textContent = e.missing ? 'Ойын базасы әлі қосылмаған. Мұғалімге айт.' : 'Интернет байланысы әлсіз, қайта қосылып жатыр…';
 };
 
+const peek = t => rpc('arqan_state', { p_room: ROOM + t, p_who: '' });
+const seats = async () => { const [a, b] = await Promise.all([peek('a'), peek('b')]); return a && b && { on_a: a.on_a, on_b: b.on_a }; };
 async function choose() {
   let s = null;
-  try { s = await rpc('arqan_state', { p_room: ROOM, p_who: '' }); net(null); } catch (e) { net(e); }
+  try { s = await seats(); net(null); } catch (e) { net(e); }
   if (TEAM) return;
   if (!s) msg('none', '<h2>Күте тұр</h2><p>Мұғалім ойынды ашқанда қосыласың.</p>');
   else {
@@ -32,10 +35,10 @@ async function choose() {
 }
 async function join(t, again) {
   if (TEAM) return;
-  if (!again) { try { const s = await rpc('arqan_state', { p_room: ROOM, p_who: '' }); if (s?.['on_' + t] || TEAM) return; } catch (e) { return net(e); } }
+  if (!again) { try { const s = await seats(); if (s?.['on_' + t] || TEAM) return; } catch (e) { return net(e); } }
   TEAM = t; store.set(SIDE, t); view = '';
   document.body.classList.add(t); $('face').innerHTML = face(t); $('name').textContent = TEAMS[t]; $('score').hidden = false;
-  room = watchRoom(ROOM, t, render, net);
+  room = watchRoom(ROOM + t, 'a', render, net);
 }
 // Екеуі абайсызда бір жақты басса, біреуі осы арқылы ауысады
 const leave = () => { store.set(SIDE, ''); location.reload(); };
@@ -45,8 +48,10 @@ async function answer(btn, s, pick) {
   const box = main.querySelector('.opts'); box.classList.add('wait'); btn.classList.add('sent');
   for (let i = 0; ; i++) {
     try {
-      const r = await rpc('arqan_answer', { p_room: ROOM, p_team: TEAM, p_game: s.game, p_q: s.q_no, p_pick: pick });
-      net(null); sending = false; room.take(r.state); return;
+      const send = team => rpc('arqan_answer', { p_room: ROOM + TEAM, p_team: team, p_game: s.game, p_q: s.q_no, p_pick: pick });
+      const r = await send('a'); net(null); sending = false; room.take(r.state);
+      send('b').then(x => room.take(x.state), () => {});   // база дұрыс жауапты екі орын да толғанда ғана ашады
+      return;
     } catch (e) {
       net(e);
       if (i < 4) { await new Promise(r => setTimeout(r, 1200)); continue; }
@@ -66,22 +71,35 @@ function tick(s) {
   draw(); clock = setInterval(draw, 500);
 }
 
+// Соңында қарсыласының нәтижесін күтіп, жеңімпазды көрсетеді
+async function result(s, rival) {
+  const here = view;
+  while (view === here) {
+    try {
+      const o = await peek(TEAM === 'a' ? 'b' : 'a'); if (view !== here) return;
+      const play1 = o && o.status !== 'lobby', done = !play1 || o.status === 'finished', d = s.score_a - (o?.score_a || 0);
+      main.querySelector('.chip span').textContent = play1 ? `${rival}: ${+o.score_a}` + (done ? '' : ' (әлі шығарып жатыр)') : '';
+      if (done) { if (play1) main.querySelector('h2').textContent = d > 0 ? 'Сен жеңдің!' : d < 0 ? 'Жарайсың!' : 'Тең түсті!'; return; }
+    } catch {}
+    await new Promise(r => setTimeout(r, 2500));
+  }
+}
 function render(s) {
   if (!s) return msg('none', '<h2>Күте тұр</h2><p>Мұғалім ойынды ашқанда қосыласың.</p>');
-  $('score').textContent = +s['score_' + TEAM];
-  const ok = s['ok_' + TEAM], id = s.game + ':' + s.q_no, rival = TEAMS[TEAM === 'a' ? 'b' : 'a'];
+  $('score').textContent = +s.score_a;
+  const ok = s.ok_a, id = s.game + ':' + s.q_no, rival = TEAMS[TEAM === 'a' ? 'b' : 'a'];
   if (s.status === 'lobby') {
-    if (msg('lobby', solo(TEAM, 'cheer') + '<h2>Дайынсың ба?</h2><p>Қағаз бен қаламыңды ал. 20 сұрақ, дұрыс жауап – арқан саған қарай тартылады.</p><button class="chip" id="leave">Жақты ауыстыру</button>')) $('leave').onclick = leave;
+    if (msg('lobby', solo(TEAM, 'cheer') + '<h2>Дайынсың ба?</h2><p>Қағаз бен қаламыңды ал. 20 сұрақ, дұрыс жауап – арқан саған қарай тартылады. Қарсыласыңды күтпейсің.</p><button class="chip" id="leave">Жақты ауыстыру</button>')) $('leave').onclick = leave;
     return;
   }
   if (s.status === 'finished') {
-    const d = (s.score_a - s.score_b) * (TEAM === 'a' ? 1 : -1);
-    return msg('end' + s.game, solo(TEAM, 'cheer') + `<h2>${d > 0 ? 'Сен жеңдің!' : d < 0 ? 'Жарайсың!' : 'Тең түсті!'}</h2><p class="chip">Сенің ұпайың: ${+s['score_' + TEAM]}<br>${rival}: ${+s['score_' + (TEAM === 'a' ? 'b' : 'a')]}</p>`);
+    if (msg('end' + s.game, solo(TEAM, 'cheer') + `<h2>Аяқтадың!</h2><p class="chip">Сенің ұпайың: ${+s.score_a}<br><span></span></p>`)) result(s, rival);
+    return;
   }
   if (ok != null) {
     msg('r' + id, mark(ok) + `<h2>${ok ? 'Дұрыс! +1 ұпай' : 'Қате'}</h2><p class="chip" id="right" hidden></p><p id="hint"></p>`, ok ? 'good' : 'bad');
     if (s.correct != null && !ok) { $('right').hidden = false; $('right').innerHTML = 'Дұрыс жауабы: ' + msText(s.question.o[s.correct]); }
-    $('hint').textContent = s.correct == null ? 'Қарсыласың әлі шығарып жатыр…' : 'Келесі сұрақ қазір шығады!';
+    $('hint').textContent = 'Келесі сұрақ қазір шығады!';
     if (render.heard !== id) { render.heard = id; play(ok ? 'good' : 'bad'); }
     return;
   }
