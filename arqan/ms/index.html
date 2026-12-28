@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="kk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Арқан тартыс – математикалық сауаттылық, 5 жұп</title><meta name="robots" content="noindex"><link rel="stylesheet" href="../app/style.css?v=7"><link rel="stylesheet" href="../app/duo.css?v=1"></head>
+<body class="host"><div id="stage">
+<svg id="bg" viewBox="0 0 1600 900"></svg><canvas id="fx"></canvas>
+<section id="lobby" hidden>
+  <h1>Арқан тартыс</h1><p class="sub">Мат сауаттылық: 20 сұрақ. Әр жұп өз QR-кодын екі телефонмен сканерлейді</p>
+  <div id="cards"></div>
+  <div id="start"><span>Бір сұраққа уақыт</span><div id="limits"></div><button class="btn main" id="go">Бастау</button></div><p id="hintgo" role="status"></p>
+  <div class="bar"><button class="btn mute"></button><button class="btn full">Толық экран</button></div>
+</section>
+<section id="play" hidden>
+  <h1 id="head"></h1><p id="best"></p><div id="lanes"></div>
+  <div class="bar"><button class="btn" id="pause"></button><button class="btn end" id="stop">Жарысты аяқтау</button><button class="btn main" id="talda" hidden>Қателерді талдау</button><button class="btn" id="new" hidden>Жаңа жарыс</button><button class="btn mute"></button><button class="btn full">Толық экран</button></div>
+</section>
+<section id="review" hidden><div id="rcard"><header><span id="rno"></span><span id="rstat"></span></header><div id="rq"></div><div id="ra" hidden></div><button class="btn main" id="rshow">Жауабын көрсету</button></div>
+  <div class="bar"><button class="btn" id="rprev">Алдыңғы</button><button class="btn" id="rnext">Келесі</button><button class="btn" id="rback">Нәтижеге оралу</button></div></section>
+<div id="net" hidden></div>
+</div>
+<script async src="../vendor/supabase.js"></script><script src="../vendor/qrcode.js"></script>
+<script src="../app/common.js?v=7"></script><script src="../app/math.js?v=7"></script><script src="../app/questionsms.js?v=1"></script><script src="../app/msview.js?v=1"></script><script src="../app/art.js?v=7"></script>
+<script>const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };</script>
+<script src="../app/duohost.js?v=1"></script>
+</body></html>
