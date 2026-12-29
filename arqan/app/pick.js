@@ -1,4 +1,4 @@
-// Сұрақ таңдау: екі сыныптың ойынына ортақ
+// Сұрақ таңдау: барлық сыныптың ойынына ортақ
 const shuffle = a => {
   a = a.slice();
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -29,5 +29,5 @@ function chooseFresh(n) {
 const pickQuestions = n => chooseFresh(n).map(([t, right, w1, w2, w3, f]) => {
   const o = shuffle([right, w1, w2, w3]);
   t = t.replace(/(\d) (?=(см|м|дм|мм|минут)[^а-я]?)/g, '$1\u00a0'); // сан мен өлшем бірлігі бір жолда тұрсын
-  return { t, o, c: o.indexOf(right), ...(f && { f }), ...(typeof MATH !== 'undefined' && { m: 1 }) };
+  return { t, o, c: o.indexOf(right), ...(f && { f }), ...(typeof MATH !== 'undefined' && (MATH === true || MATH.test([t, ...o].join())) && { m: 1 }) };
 });
